@@ -8,6 +8,7 @@
 #include "include/configs/sub/GroupUpdater.hpp"
 #include "include/configs/sub/RouteUpdater.hpp"
 #include "include/global/PeriodicRunner.hpp"
+#include "include/global/UpdateChecker.hpp"
 #include "include/global/Logger.hpp"
 #include "include/stats/autoselector/AutoSelectorMonitor.hpp"
 #include "include/ui/stats/dialog_auto_selector.h"
@@ -1232,6 +1233,8 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent), ui(new Ui::MainWi
     }
 
     if (!Configs::dataManager->settingsRepo->flag_tray) show();
+
+    QTimer::singleShot(1500, this, [this] { Lumvane::UpdateChecker::Check(this); });
 
     ui->data_view->setStyleSheet("background: transparent; border: none;");
 }

@@ -26,6 +26,10 @@
     <string name="action_test">Тест</string>
     <string name="action_test_all">Тестировать все</string>
     <string name="action_update">Обновить</string>
+    <string name="update_available_title">Доступно обновление</string>
+    <string name="update_available_message">Доступна Lumvane %1$s. Установленная версия: %2$s.</string>
+    <string name="update_action">Обновить</string>
+    <string name="update_later">Позже</string>
     <string name="action_update_all">Обновить все</string>
     <string name="action_update_rulesets">Обновить rule-set</string>
     <string name="action_wg_generate">Сгенерировать пару ключей</string>

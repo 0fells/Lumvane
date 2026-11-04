@@ -88,7 +88,7 @@ class SubTest {
 
     @Test
     fun userAgentAndHwid() {
-        assertEquals("Lumvane/1.0.0", SubscriptionClient.userAgent(AppSettings()))
+        assertEquals("Lumvane/1.0.2", SubscriptionClient.userAgent(AppSettings()))
         assertEquals("Custom/9", SubscriptionClient.userAgent(AppSettings(userAgent = "Custom/9")))
         val dev = DeviceDetails("hw-1", "Android", "14", "Pixel")
         val h = SubscriptionClient.hwidHeaders(AppSettings(subCustomHwidParams = "hwid=custom, model=X1, bogus=1, os=bad\nvalue"), dev)

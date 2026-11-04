@@ -26,6 +26,7 @@ Lumvane управляет профилями прокси, подписками
 - Обход блокировок: фрагментация TLS ClientHello, SNI в смешанном регистре, на Windows ещё подмена TLS (TLS spoof).
 - Статистика трафика по профилям и приложениям, список активных соединений, проверка задержки и скорости.
 - Предупреждения, когда подписка скоро истекает или трафик почти исчерпан.
+- Автоматическая проверка новых выпусков с предложением открыть страницу обновления.
 - Интерфейс на русском и английском, светлая и тёмная темы.
 
 **Windows**: режим Tun или системный прокси, системный DNS, трей с выбором профиля, глобальные горячие клавиши, автозапуск, ссылки `lumvane://`.
@@ -60,6 +61,12 @@ Lumvane управляет профилями прокси, подписками
 
 - `Lumvane-windows-x64.zip`: распакуйте в любую папку и запустите `Lumvane.exe`. Для режима Tun нужны права администратора, приложение запросит их само.
 - `Lumvane-android-arm64.apk`: Android 8.0 и новее, большинство телефонов. Для старых 32-битных устройств есть `armeabi-v7a`.
+
+### Обновление без потери данных
+
+**Windows**: полностью закройте Lumvane, распакуйте новый архив и перенесите из старой папки файл `config\lumvane.db` в папку `config` новой версии. В этом файле находятся группы, профили, маршруты и настройки. Если рядом есть `config\lumvane_stats.db`, перенесите и его, чтобы сохранить историю статистики. Если старая папка была недоступна для записи, база может находиться в `%APPDATA%\Lumvane\config\lumvane.db`.
+
+**Android**: установите новую APK поверх существующей Lumvane и не удаляйте приложение перед обновлением. Android сохранит базу, группы, профили, маршруты и настройки автоматически.
 
 ## Структура репозитория
 
@@ -119,6 +126,7 @@ Lumvane manages proxy profiles, subscriptions and routing and runs them on the s
 - Censorship circumvention: TLS ClientHello fragmentation, mixed-case SNI, and TLS spoofing on Windows.
 - Traffic statistics per profile and per app, a list of active connections, latency and speed tests.
 - Warnings when a subscription is about to expire or its traffic is nearly used up.
+- Automatic checks for new releases with a prompt to open the update page.
 - Russian and English interface, light and dark themes.
 
 **Windows**: Tun mode or system proxy, system DNS, tray with a profile picker, global hotkeys, autostart, `lumvane://` links.
@@ -153,6 +161,12 @@ Ready builds are on the [Releases](../../releases) page:
 
 - `Lumvane-windows-x64.zip`: unpack anywhere and run `Lumvane.exe`. Tun mode needs administrator rights; the app asks for them itself.
 - `Lumvane-android-arm64.apk`: Android 8.0 or newer, most phones. Older 32-bit devices use `armeabi-v7a`.
+
+### Updating without losing data
+
+**Windows**: fully exit Lumvane, unpack the new archive, then copy `config\lumvane.db` from the old folder into the new version's `config` folder. This file contains groups, profiles, routes, and settings. If `config\lumvane_stats.db` is present, copy it as well to preserve traffic history. When the old folder was not writable, the database may be stored at `%APPDATA%\Lumvane\config\lumvane.db`.
+
+**Android**: install the new APK over the existing Lumvane app and do not uninstall it first. Android preserves the database, groups, profiles, routes, and settings automatically.
 
 ## Repository layout
 

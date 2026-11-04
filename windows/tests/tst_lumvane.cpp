@@ -17,6 +17,7 @@
 #include "include/database/GroupsRepo.h"
 #include "include/database/entities/RouteProfile.h"
 #include "include/global/Configs.hpp"
+#include "include/global/UpdateChecker.hpp"
 #include "include/global/Utils.hpp"
 #include "include/ui/profile/dialog_edit_profile.h"
 #include "include/ui/profile/edit_wireguard.h"
@@ -65,6 +66,23 @@ private slots:
         MW_notify = [](const QString &, const QString &) {};
         MW_dialog_message = [](MwMessage, const QStringList &) {};
         Configs::initDB(QDir(dataDir.path()).filePath("lumvane.db").toStdString());
+    }
+
+    void updateVersionComparison() {
+        using Lumvane::UpdateChecker::IsNewerVersion;
+        QVERIFY(IsNewerVersion("v1.0.2", "1.0.1"));
+        QVERIFY(IsNewerVersion("1.10.0", "1.9.9"));
+        QVERIFY(IsNewerVersion("2.0", "1.99.99"));
+        QVERIFY(!IsNewerVersion("1.0.1", "1.0.1"));
+        QVERIFY(!IsNewerVersion("1.0.0", "1.0.1"));
+        QVERIFY(!IsNewerVersion("invalid", "1.0.1"));
+    }
+
+    void updateReleaseParsing() {
+        using Lumvane::UpdateChecker::ParseLatestVersion;
+        QCOMPARE(ParseLatestVersion(R"({"tag_name":"v1.2.3"})"), QString("v1.2.3"));
+        QVERIFY(ParseLatestVersion(R"({"name":"Lumvane"})").isEmpty());
+        QVERIFY(ParseLatestVersion("not json").isEmpty());
     }
 
     void sharedShareLinkVectors() {

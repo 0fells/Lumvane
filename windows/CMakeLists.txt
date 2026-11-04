@@ -1,6 +1,6 @@
 cmake_minimum_required(VERSION 3.20)
 
-project(Lumvane VERSION 1.0.1)
+project(Lumvane VERSION 1.0.2)
 
 set(CMAKE_INCLUDE_CURRENT_DIR ON)
 
@@ -86,6 +86,8 @@ set(PROJECT_SOURCES
         src/global/Logger.cpp
         include/global/PeriodicRunner.hpp
         src/global/PeriodicRunner.cpp
+        include/global/UpdateChecker.hpp
+        src/global/UpdateChecker.cpp
         src/global/HTTPRequestHelper.cpp
         src/global/DeviceDetailsHelper.cpp
         src/global/CountryHelper.cpp

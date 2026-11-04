@@ -5009,6 +5009,22 @@ Lumvane перезапустится от имени администратор�
 <context>
     <name>QObject</name>
     <message>
+        <source>Update available</source>
+        <translation>Доступно обновление</translation>
+    </message>
+    <message>
+        <source>Lumvane %1 is available. Installed version: %2.</source>
+        <translation>Доступна Lumvane %1. Установленная версия: %2.</translation>
+    </message>
+    <message>
+        <source>Update</source>
+        <translation>Обновить</translation>
+    </message>
+    <message>
+        <source>Later</source>
+        <translation>Позже</translation>
+    </message>
+    <message>
         <source>Subscription has expired</source>
         <translation>Срок подписки истёк</translation>
     </message>

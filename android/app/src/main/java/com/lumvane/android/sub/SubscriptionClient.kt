@@ -138,7 +138,7 @@ class SubscriptionClient(
 
     companion object {
         const val MAX_BYTES = 64L * 1024 * 1024
-        const val DEFAULT_VERSION = "1.0.0"
+        const val DEFAULT_VERSION = "1.0.2"
 
         fun defaultClient(): OkHttpClient = OkHttpClient.Builder()
             .connectTimeout(15, TimeUnit.SECONDS)
