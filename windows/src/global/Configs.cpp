@@ -30,7 +30,7 @@
 
 namespace Configs {
     void initDB(const std::string& dbPath) {
-        dataManager = new DatabaseManager(dbPath);
+        dataManager = std::make_unique<DatabaseManager>(dbPath);
 
         if (dataManager->groupsRepo->GetAllGroupIds().empty()) {
             auto defaultGroup = GroupsRepo::NewGroup();

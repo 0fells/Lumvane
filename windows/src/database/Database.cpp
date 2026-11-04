@@ -23,6 +23,10 @@ namespace Configs {
         maybeVacuum();
     }
 
+    void Database::Checkpoint() {
+        checkpointWal();
+    }
+
     void Database::maybeVacuum() {
         try {
             const long long freePages = db.execAndGet("PRAGMA freelist_count").getInt64();

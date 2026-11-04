@@ -81,6 +81,8 @@ namespace Configs {
 
         void RunMaintenance();
 
+        void Checkpoint();
+
     private:
 
         template<typename T>

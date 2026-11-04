@@ -417,6 +417,7 @@ int main(int argc, char* argv[]) {
     });
     QObject::connect(qApp, &QApplication::aboutToQuit, [&]
     {
+        if (Configs::dataManager) Configs::dataManager->Checkpoint();
         server.close();
         QLocalServer::removeServer(serverName);
         Logging::Shutdown();

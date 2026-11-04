@@ -29,9 +29,11 @@ namespace Configs {
         std::unique_ptr<TrafficStatsRepo> trafficStatsRepo;
 
         explicit DatabaseManager(const std::string& dbPath);
-        ~DatabaseManager() = default;
+        ~DatabaseManager();
 
         void RunDeferredMaintenance();
+
+        void Checkpoint();
         
         DatabaseManager(const DatabaseManager&) = delete;
         DatabaseManager& operator=(const DatabaseManager&) = delete;
@@ -40,5 +42,5 @@ namespace Configs {
         const Database& getDatabase() const { return db; }
     };
 
-    inline DatabaseManager* dataManager;
+    inline std::unique_ptr<DatabaseManager> dataManager;
 }

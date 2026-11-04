@@ -68,6 +68,28 @@ private slots:
         Configs::initDB(QDir(dataDir.path()).filePath("lumvane.db").toStdString());
     }
 
+    void checkpointMakesDatabasePortable() {
+        try {
+            QTemporaryDir transferDir;
+            QVERIFY(transferDir.isValid());
+            const QString source = QDir(transferDir.path()).filePath("source.db");
+            const QString copy = QDir(transferDir.path()).filePath("copy.db");
+
+            {
+                Configs::Database database(source.toStdString());
+                database.execThrow("CREATE TABLE transfer_test (value INTEGER NOT NULL)");
+                database.execThrow("INSERT INTO transfer_test VALUES (42)");
+                database.Checkpoint();
+                QVERIFY(QFile::copy(source, copy));
+            }
+
+            SQLite::Database transferred(copy.toStdString(), SQLite::OPEN_READONLY);
+            QCOMPARE(transferred.execAndGet("SELECT value FROM transfer_test").getInt(), 42);
+        } catch (const std::exception &e) {
+            QFAIL(e.what());
+        }
+    }
+
     void updateVersionComparison() {
         using Lumvane::UpdateChecker::IsNewerVersion;
         QVERIFY(IsNewerVersion("v1.0.2", "1.0.1"));

@@ -22,6 +22,8 @@ namespace Configs {
         initializeRepos();
     }
 
+    DatabaseManager::~DatabaseManager() = default;
+
     void DatabaseManager::createEntityIdsTable(Database& db) {
         db.exec(R"(
             CREATE TABLE IF NOT EXISTS entity_ids (
@@ -51,6 +53,11 @@ namespace Configs {
             db.RunMaintenance();
             statsDb.RunMaintenance();
         });
+    }
+
+    void DatabaseManager::Checkpoint() {
+        db.Checkpoint();
+        statsDb.Checkpoint();
     }
 
     void DatabaseManager::initializeRepos() {
