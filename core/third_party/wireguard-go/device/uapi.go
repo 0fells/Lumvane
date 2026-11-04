@@ -68,6 +68,16 @@ func (device *Device) IpcGetOperation(w io.Writer) error {
 		}
 		buf.WriteByte('\n')
 	}
+	boolf := func(prefix string, value bool) {
+		buf.WriteString(prefix)
+		buf.WriteByte('=')
+		if value {
+			buf.WriteByte('1')
+		} else {
+			buf.WriteByte('0')
+		}
+		buf.WriteByte('\n')
+	}
 
 	func() {
 		device.net.RLock()
@@ -158,6 +168,8 @@ func (device *Device) IpcGetOperation(w io.Writer) error {
 		if rang := device.timings.maxHandshakeAttempts.Load(); !rang.IsZero() {
 			sendf("max_handshake_attempts=%s", rang.ToString())
 		}
+		boolf("random_trailers", device.randomTrailers.Load())
+		boolf("disable_cookies", device.disableCookies.Load())
 
 		for _, peer := range device.peers.keyMap {
 			peer.handshake.mutex.RLock()
@@ -448,6 +460,22 @@ func (device *Device) handleDeviceLine(ipcDev *ipcSetDevice, key, value string) 
 		}
 		device.log.Verbosef("UAPI: Updating max handshake attempts")
 		device.timings.maxHandshakeAttempts.Store(rang)
+
+	case "random_trailers":
+		flag, err := strconv.ParseBool(value)
+		if err != nil {
+			return ipcErrorf(ipc.IpcErrorInvalid, "failed to parse random_trailers: %w", err)
+		}
+		device.log.Verbosef("UAPI: Updating random trailers")
+		device.randomTrailers.Store(flag)
+
+	case "disable_cookies":
+		flag, err := strconv.ParseBool(value)
+		if err != nil {
+			return ipcErrorf(ipc.IpcErrorInvalid, "failed to parse disable_cookies: %w", err)
+		}
+		device.log.Verbosef("UAPI: Updating disable cookies")
+		device.disableCookies.Store(flag)
 
 	default:
 		return ipcErrorf(ipc.IpcErrorInvalid, "invalid UAPI device key: %v", key)

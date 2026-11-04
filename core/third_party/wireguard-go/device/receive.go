@@ -138,8 +138,11 @@ func (device *Device) RoutineReceiveIncoming(maxBatchSize int, recv conn.Receive
 				cip.XORKeyStream(typeHash, typeHash)
 			}
 
-			msgType, padding := device.DeterminePacketTypeAndPadding(packet, typeHash)
+			msgSize, msgType, padding := device.DeterminePacketTypeAndPadding(packet, typeHash)
 			packet = packet[padding:]
+			if msgType != MessageTransportType && msgSize > 0 {
+				packet = packet[:msgSize]
+			}
 
 			if cip != nil {
 				applyHash(packet[:4], packet[:4], typeHash)
@@ -314,7 +317,7 @@ func (device *Device) RoutineHandshake(id int) {
 				goto skip
 			}
 
-			if device.IsUnderLoad() {
+			if !device.disableCookies.Load() && device.IsUnderLoad() {
 				if !device.cookieChecker.CheckMAC2(elem.packet, elem.endpoint.DstToBytes()) {
 					device.SendHandshakeCookie(&elem)
 					goto skip
@@ -456,6 +459,10 @@ func (peer *Peer) processInboundContainer(elemsContainer *QueueInboundElementsCo
 			ep.FromPeer(peer.handshake.remoteStatic)
 		}
 		rxBytesLen += uint64(len(elem.packet) + MinMessageSize)
+		udpWindow := elem.padding + MessageTransportHeaderSize + uint32(len(elem.packet))
+		if peer.udpWindow.Load() < udpWindow {
+			peer.udpWindow.Store(udpWindow)
+		}
 
 		if len(elem.packet) == 0 {
 			device.log.Verbosef("%v - Receiving keepalive packet", peer)
@@ -535,37 +542,38 @@ func applyHash(dst, src, hash []byte) {
 	}
 }
 
-func (device *Device) DeterminePacketTypeAndPadding(packet []byte, typeHash []byte) (uint32, uint32) {
+func (device *Device) DeterminePacketTypeAndPadding(packet []byte, typeHash []byte) (int, uint32, uint32) {
 	var headerBytes [4]byte
 	size := len(packet)
+	randomTrailers := device.randomTrailers.Load()
+
+	if padding := device.paddings.init.Load(); size == int(padding)+MessageInitiationSize || randomTrailers && size > int(padding)+MessageInitiationSize {
+		applyHash(headerBytes[:], packet[padding:padding+4], typeHash)
+		if device.headers.init.Load().Contains(binary.LittleEndian.Uint32(headerBytes[:])) {
+			return MessageInitiationSize, MessageInitiationType, padding
+		}
+	}
+
+	if padding := device.paddings.response.Load(); size == int(padding)+MessageResponseSize || randomTrailers && size > int(padding)+MessageResponseSize {
+		applyHash(headerBytes[:], packet[padding:padding+4], typeHash)
+		if device.headers.response.Load().Contains(binary.LittleEndian.Uint32(headerBytes[:])) {
+			return MessageResponseSize, MessageResponseType, padding
+		}
+	}
+
+	if padding := device.paddings.cookie.Load(); size == int(padding)+MessageCookieReplySize || randomTrailers && size > int(padding)+MessageCookieReplySize {
+		applyHash(headerBytes[:], packet[padding:padding+4], typeHash)
+		if device.headers.cookie.Load().Contains(binary.LittleEndian.Uint32(headerBytes[:])) {
+			return MessageCookieReplySize, MessageCookieReplyType, padding
+		}
+	}
 
 	if padding := device.paddings.transport.Load(); size >= int(padding)+MessageTransportHeaderSize {
 		applyHash(headerBytes[:], packet[padding:padding+4], typeHash)
 		if device.headers.transport.Load().Contains(binary.LittleEndian.Uint32(headerBytes[:])) {
-			return MessageTransportType, padding
+			return MessageTransportSize, MessageTransportType, padding
 		}
 	}
 
-	if padding := device.paddings.init.Load(); size == int(padding)+MessageInitiationSize {
-		applyHash(headerBytes[:], packet[padding:padding+4], typeHash)
-		if device.headers.init.Load().Contains(binary.LittleEndian.Uint32(headerBytes[:])) {
-			return MessageInitiationType, padding
-		}
-	}
-
-	if padding := device.paddings.response.Load(); size == int(padding)+MessageResponseSize {
-		applyHash(headerBytes[:], packet[padding:padding+4], typeHash)
-		if device.headers.response.Load().Contains(binary.LittleEndian.Uint32(headerBytes[:])) {
-			return MessageResponseType, padding
-		}
-	}
-
-	if padding := device.paddings.cookie.Load(); size == int(padding)+MessageCookieReplySize {
-		applyHash(headerBytes[:], packet[padding:padding+4], typeHash)
-		if device.headers.cookie.Load().Contains(binary.LittleEndian.Uint32(headerBytes[:])) {
-			return MessageCookieReplyType, padding
-		}
-	}
-
-	return MessageUnknownType, 0
+	return 0, MessageUnknownType, 0
 }

@@ -75,6 +75,7 @@ type Peer struct {
 	cookieGenerator             CookieGenerator
 	trieEntries                 list.List
 	persistentKeepaliveInterval AtomicUintRange
+	udpWindow                   atomic.Uint32
 }
 
 func (device *Device) NewPeer(pk NoisePublicKey) (*Peer, error) {
@@ -94,6 +95,7 @@ func (device *Device) NewPeer(pk NoisePublicKey) (*Peer, error) {
 
 	peer := new(Peer)
 
+	peer.udpWindow.Store(DefaultUdpWindow)
 	peer.cookieGenerator.Init(pk)
 	peer.device = device
 	peer.queue.outbound = newAutodrainingOutboundQueue(device)
@@ -354,6 +356,9 @@ func (peer *Peer) SetEndpointFromPacket(endpoint conn.Endpoint) {
 	defer peer.endpoint.Unlock()
 	if peer.endpoint.disableRoaming {
 		return
+	}
+	if peer.endpoint.val != endpoint {
+		peer.udpWindow.Store(DefaultUdpWindow)
 	}
 	peer.endpoint.clearSrcOnTx = false
 	peer.endpoint.val = endpoint

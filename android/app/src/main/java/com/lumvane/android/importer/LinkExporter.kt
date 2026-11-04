@@ -214,6 +214,8 @@ object LinkExporter {
             q.addNotEmpty("reject_after_time", w.rejectAfterTime)
             q.addNotEmpty("keepalive_timeout", w.keepaliveTimeout)
             q.addNotEmpty("max_handshake_attempts", w.maxHandshakeAttempts)
+            q.add("random_trailers", w.randomTrailers.toString())
+            q.add("disable_cookies", w.disableCookies.toString())
         }
         exportDial(w.dial, q)
         q.addNotEmpty("public_key", w.peer.publicKey)
@@ -237,6 +239,8 @@ object LinkExporter {
             t("HeaderProtectionKey", w.headerProtectionKey); t("ContentPaddingAddition", w.contentPaddingAddition)
             t("RekeyAfterTime", w.rekeyAfterTime); t("RekeyTimeout", w.rekeyTimeout); t("RejectAfterTime", w.rejectAfterTime)
             t("KeepaliveTimeout", w.keepaliveTimeout); t("MaxHandshakeAttempts", w.maxHandshakeAttempts)
+            appendLine("RandomTrailers = ${if (w.randomTrailers) "on" else "off"}")
+            appendLine("DisableCookies = ${if (w.disableCookies) "on" else "off"}")
         }
         appendLine()
         appendLine("[Peer]")

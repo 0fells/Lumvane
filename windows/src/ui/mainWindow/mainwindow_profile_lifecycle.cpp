@@ -379,9 +379,13 @@ void MainWindow::profile_start(int _id) {
             mu_stopping.lock();
             mu_stopping.unlock();
         }
-        MW_show_log(">>>>>>>> " + tr("Starting profile %1").arg(ent->outbound->DisplayTypeAndName()));
-        if (!profile_start_stage2()) {
-            MW_show_log("<<<<<<<< " + tr("Failed to start profile %1").arg(ent->outbound->DisplayTypeAndName()));
+        if (running == nullptr) {
+            MW_show_log(">>>>>>>> " + tr("Starting profile %1").arg(ent->outbound->DisplayTypeAndName()));
+            if (!profile_start_stage2()) {
+                MW_show_log("<<<<<<<< " + tr("Failed to start profile %1").arg(ent->outbound->DisplayTypeAndName()));
+            }
+        } else {
+            MW_show_log("<<<<<<<< " + tr("Failed to stop, please restart the program."));
         }
         mu_starting.unlock();
         runOnUiThread([=, this] {
@@ -456,12 +460,17 @@ void MainWindow::profile_stop(bool crash, bool block, bool manual) {
         if (stopping != nullptr) {
             MW_show_log(">>>>>>>> " + tr("Stopping profile %1").arg(stopping->outbound->DisplayTypeAndName()));
         }
-        if (!profile_stop_stage2()) {
+        const bool stopped = profile_stop_stage2();
+        if (!stopped) {
             MW_show_log("<<<<<<<< " + tr("Failed to stop, please restart the program."));
+            Stats::trafficLooper->loop_enabled = true;
+            Stats::connection_lister->suspend = false;
         }
 
-        if (manual) Configs::dataManager->settingsRepo->UpdateStartedId(Configs::NoProfileId);
-        running = nullptr;
+        if (stopped) {
+            if (manual) Configs::dataManager->settingsRepo->UpdateStartedId(Configs::NoProfileId);
+            if (running == stopping) running = nullptr;
+        }
 
         runOnUiThread([=, this, &restartMsgboxTimer, &restartMsgbox] {
             if (restartMsgboxTimer != nullptr) {

@@ -170,12 +170,13 @@ func (peer *Peer) SendHandshakeInitiation(isRetry bool) error {
 
 	sendBuffer = append(sendBuffer, peer.device.JunkPackets()...)
 
-	padding := peer.device.paddings.init.Load()
-	buf := make([]byte, MessageEncapsulatingTransportSize+padding+MessageInitiationSize)
+	padding := int(peer.device.paddings.init.Load())
+	trailerLen := max(peer.randomTrailer(padding+MessageInitiationSize), 0)
+	buf := make([]byte, MessageEncapsulatingTransportSize+padding+MessageInitiationSize+trailerLen)
 	crypt := buf[MessageEncapsulatingTransportSize : MessageEncapsulatingTransportSize+padding]
 	rand.Read(crypt)
 
-	packet := buf[MessageEncapsulatingTransportSize+padding:]
+	packet := buf[MessageEncapsulatingTransportSize+padding : MessageEncapsulatingTransportSize+padding+MessageInitiationSize]
 	_ = msg.marshal(packet)
 	peer.cookieGenerator.AddMacs(packet)
 
@@ -189,6 +190,7 @@ func (peer *Peer) SendHandshakeInitiation(isRetry bool) error {
 	if cip != nil {
 		cip.XORKeyStream(packet, packet)
 	}
+	rand.Read(buf[MessageEncapsulatingTransportSize+padding+MessageInitiationSize:])
 
 	sendBuffer = append(sendBuffer, buf)
 
@@ -218,12 +220,13 @@ func (peer *Peer) SendHandshakeResponse() error {
 		return err
 	}
 
-	padding := peer.device.paddings.response.Load()
-	buf := make([]byte, MessageEncapsulatingTransportSize+padding+MessageResponseSize)
+	padding := int(peer.device.paddings.response.Load())
+	trailerLen := max(peer.randomTrailer(padding+MessageResponseSize), 0)
+	buf := make([]byte, MessageEncapsulatingTransportSize+padding+MessageResponseSize+trailerLen)
 	crypt := buf[MessageEncapsulatingTransportSize : MessageEncapsulatingTransportSize+padding]
 	rand.Read(crypt)
 
-	packet := buf[MessageEncapsulatingTransportSize+padding:]
+	packet := buf[MessageEncapsulatingTransportSize+padding : MessageEncapsulatingTransportSize+padding+MessageResponseSize]
 	_ = response.marshal(packet)
 	peer.cookieGenerator.AddMacs(packet)
 
@@ -244,6 +247,7 @@ func (peer *Peer) SendHandshakeResponse() error {
 	if cip != nil {
 		cip.XORKeyStream(packet, packet)
 	}
+	rand.Read(buf[MessageEncapsulatingTransportSize+padding+MessageResponseSize:])
 
 	err = peer.SendBuffers([][]byte{buf})
 	if err != nil {
@@ -264,12 +268,13 @@ func (device *Device) SendHandshakeCookie(initiatingElem *QueueHandshakeElement)
 
 	reply.Type = device.headers.cookie.Load().PickOne()
 
-	padding := device.paddings.cookie.Load()
-	buf := make([]byte, MessageEncapsulatingTransportSize+padding+MessageCookieReplySize)
+	padding := int(device.paddings.cookie.Load())
+	trailerLen := max(device.randomTrailer(padding+MessageCookieReplySize), 0)
+	buf := make([]byte, MessageEncapsulatingTransportSize+padding+MessageCookieReplySize+trailerLen)
 	crypt := buf[MessageEncapsulatingTransportSize : MessageEncapsulatingTransportSize+padding]
 	rand.Read(crypt)
 
-	packet := buf[MessageEncapsulatingTransportSize+padding:]
+	packet := buf[MessageEncapsulatingTransportSize+padding : MessageEncapsulatingTransportSize+padding+MessageCookieReplySize]
 	_ = reply.marshal(packet)
 
 	cip, err := device.HeaderProtectionCipher(crypt)
@@ -279,6 +284,7 @@ func (device *Device) SendHandshakeCookie(initiatingElem *QueueHandshakeElement)
 	if cip != nil {
 		cip.XORKeyStream(packet, packet)
 	}
+	rand.Read(buf[MessageEncapsulatingTransportSize+padding+MessageCookieReplySize:])
 
 	device.net.bind.Send([][]byte{buf}, initiatingElem.endpoint, MessageEncapsulatingTransportSize)
 
@@ -467,7 +473,11 @@ func (device *Device) InputPacket(destination []byte, packetSlices [][]byte) {
 	}
 
 	padding := device.paddings.transport.Load()
-	allocLength := MessageEncapsulatingTransportSize + int(padding) + MessageTransportHeaderSize + totalLength + PaddingMultiple + chacha20poly1305.Overhead
+	packetLength := int(padding) + MinMessageSize + totalLength + PaddingMultiple
+	if window := int(peer.udpWindow.Load()); packetLength < window {
+		packetLength = window
+	}
+	allocLength := MessageEncapsulatingTransportSize + packetLength
 	if allocLength > MaxMessageSize {
 		return
 	}
@@ -516,7 +526,11 @@ func (device *Device) InputPackets(packets []*InputPacketRef) []*InputPacketRef 
 		}
 
 		padding := device.paddings.transport.Load()
-		allocLength := MessageEncapsulatingTransportSize + int(padding) + MessageTransportHeaderSize + totalLength + PaddingMultiple + chacha20poly1305.Overhead
+		packetLength := int(padding) + MinMessageSize + totalLength + PaddingMultiple
+		if window := int(peer.udpWindow.Load()); packetLength < window {
+			packetLength = window
+		}
+		allocLength := MessageEncapsulatingTransportSize + packetLength
 		if allocLength > MaxMessageSize {
 			continue
 		}
@@ -677,25 +691,45 @@ func calculatePaddingSize(packetSize, mtu int) int {
 	return paddedSize - lastUnit
 }
 
-func (device *Device) randomPaddingAddition(packetSize, mtu int) int {
-	addition := device.contentPaddingAddition.Load()
+func (peer *Peer) randomPaddingAddition(packetSize int) int {
+	addition := peer.device.contentPaddingAddition.Load()
 
 	if addition.IsZero() {
 		return -1
 	}
 
-	add := int(addition.PickOne())
-	if mtu != 0 {
-		if packetSize > mtu {
-			packetSize %= mtu
-		}
+	udpWindow := int(peer.udpWindow.Load())
+	if udpWindow < packetSize {
+		return 0
+	}
 
-		space := mtu - packetSize
-		if add > space {
-			add = space
-		}
+	add := int(addition.PickOne())
+	space := udpWindow - packetSize
+	if add > space {
+		add = space
 	}
 	return add
+}
+
+func (device *Device) randomTrailer(packetSize int) int {
+	if !device.randomTrailers.Load() {
+		return -1
+	}
+	if DefaultUdpWindow < packetSize {
+		return 0
+	}
+	return int(fastrandn(uint32(DefaultUdpWindow - packetSize)))
+}
+
+func (peer *Peer) randomTrailer(packetSize int) int {
+	if !peer.device.randomTrailers.Load() {
+		return -1
+	}
+	udpWindow := int(peer.udpWindow.Load())
+	if udpWindow < packetSize {
+		return 0
+	}
+	return int(fastrandn(uint32(udpWindow - packetSize)))
 }
 
 func (device *Device) RoutineEncryption(id int) {
@@ -706,6 +740,11 @@ func (device *Device) RoutineEncryption(id int) {
 
 	for elemsContainer := range device.queue.encryption.c {
 		for _, elem := range elemsContainer.elems {
+			udpWindow := elem.padding + MinMessageSize + uint32(len(elem.packet))
+			if elem.peer.udpWindow.Load() < udpWindow {
+				elem.peer.udpWindow.Store(udpWindow)
+			}
+
 			crypt := elem.buffer[MessageEncapsulatingTransportSize : MessageEncapsulatingTransportSize+elem.padding]
 			rand.Read(crypt)
 
@@ -721,22 +760,26 @@ func (device *Device) RoutineEncryption(id int) {
 			binary.LittleEndian.PutUint64(fieldNonce, elem.nonce)
 
 			contentOffset := headerOffset + MessageTransportHeaderSize
-			packetSize := len(elem.packet)
+			payloadSize := len(elem.packet)
+			packetSize := payloadSize + MinMessageSize + int(elem.padding)
 			mtu := int(device.tun.mtu.Load())
 
-			paddingSize := device.randomPaddingAddition(packetSize, mtu)
+			paddingSize := elem.peer.randomPaddingAddition(packetSize)
 			if paddingSize < 0 {
-				paddingSize = calculatePaddingSize(packetSize, mtu)
+				paddingSize = elem.peer.randomTrailer(packetSize)
+			}
+			if paddingSize < 0 {
+				paddingSize = calculatePaddingSize(len(elem.packet), mtu)
 			}
 
-			if room := len(elem.buffer) - contentOffset - poly1305.TagSize - packetSize; paddingSize > room {
+			if room := len(elem.buffer) - contentOffset - poly1305.TagSize - payloadSize; paddingSize > room {
 				paddingSize = room
 				if paddingSize < 0 {
 					paddingSize = 0
 				}
 			}
-			elem.packet = elem.buffer[contentOffset : contentOffset+packetSize+paddingSize]
-			for i := packetSize; i < len(elem.packet); i++ {
+			elem.packet = elem.buffer[contentOffset : contentOffset+payloadSize+paddingSize]
+			for i := payloadSize; i < len(elem.packet); i++ {
 				elem.packet[i] = 0
 			}
 

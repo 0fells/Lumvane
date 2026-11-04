@@ -52,6 +52,8 @@ private fun WireGuardBean.amneziaJson(): JsonObject {
         putIfNotEmpty("reject_after_time", rejectAfterTime)
         putIfNotEmpty("keepalive_timeout", keepaliveTimeout)
         putIfNotEmpty("max_handshake_attempts", maxHandshakeAttempts)
+        put("random_trailers", randomTrailers)
+        put("disable_cookies", disableCookies)
     }
 }
 

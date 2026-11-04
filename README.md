@@ -19,8 +19,8 @@ Lumvane управляет профилями прокси, подписками
 
 ## Возможности
 
-- Протоколы: SOCKS, HTTP, Shadowsocks, VMess, VLESS (в том числе Reality и XHTTP через Xray), Trojan, Hysteria и Hysteria2, TUIC, Juicity, TrustTunnel, AnyTLS, ShadowTLS, Mieru, SSH, WireGuard и AmneziaWG, Tailscale, naive (только Windows), цепочки прокси, произвольный JSON sing-box или Xray.
-- Импорт: ссылки, QR-коды, подписки с автообновлением, Clash YAML, JSON sing-box, SIP008, `.conf` WireGuard.
+- Протоколы: SOCKS, HTTP, Shadowsocks, VMess, VLESS (в том числе Reality и XHTTP через Xray), Trojan, Hysteria и Hysteria2, TUIC, Juicity, TrustTunnel, AnyTLS, ShadowTLS, Mieru, SSH, WireGuard и AmneziaWG 3.1, Tailscale, naive (только Windows), цепочки прокси, произвольный JSON sing-box или Xray.
+- Импорт: ссылки, QR-коды, подписки с автообновлением, Clash YAML, JSON sing-box, SIP008, `.conf` WireGuard и AmneziaWG с сохранением параметров обфускации.
 - Маршрутизация: профили правил, тысячи готовых rule-set с зеркалами, встроенные шаблоны для России, Китая и Ирана. Профилем можно поделиться ссылкой `lumvane://route/`, удалённые профили обновляются по URL.
 - Автовыбор: группа профилей переключается на лучший рабочий сервер, выбранный профиль остаётся в приоритете.
 - Обход блокировок: фрагментация TLS ClientHello, SNI в смешанном регистре, на Windows ещё подмена TLS (TLS spoof).
@@ -112,8 +112,8 @@ Lumvane manages proxy profiles, subscriptions and routing and runs them on the s
 
 ## Features
 
-- Protocols: SOCKS, HTTP, Shadowsocks, VMess, VLESS (including Reality and XHTTP through Xray), Trojan, Hysteria and Hysteria2, TUIC, Juicity, TrustTunnel, AnyTLS, ShadowTLS, Mieru, SSH, WireGuard and AmneziaWG, Tailscale, naive (Windows only), proxy chains, custom sing-box or Xray JSON.
-- Import: share links, QR codes, auto-updating subscriptions, Clash YAML, sing-box JSON, SIP008, WireGuard `.conf`.
+- Protocols: SOCKS, HTTP, Shadowsocks, VMess, VLESS (including Reality and XHTTP through Xray), Trojan, Hysteria and Hysteria2, TUIC, Juicity, TrustTunnel, AnyTLS, ShadowTLS, Mieru, SSH, WireGuard and AmneziaWG 3.1, Tailscale, naive (Windows only), proxy chains, custom sing-box or Xray JSON.
+- Import: share links, QR codes, auto-updating subscriptions, Clash YAML, sing-box JSON, SIP008, WireGuard and AmneziaWG `.conf` files with obfuscation parameters preserved.
 - Routing: rule profiles, thousands of ready rule-sets with mirrors, built-in presets for Russia, China and Iran. A profile can be shared as a `lumvane://route/` link; remote profiles update from a URL.
 - Auto selection: a group of profiles switches to the best working server while the chosen profile keeps priority.
 - Censorship circumvention: TLS ClientHello fragmentation, mixed-case SNI, and TLS spoofing on Windows.

@@ -347,7 +347,7 @@ class LinkParserTest {
 
     @Test
     fun wireguardLinkWithAmnezia() {
-        val link = "wg://192.0.2.80:51820/?private_key=DUMMYPRIVATE%3D&public_key=DUMMYPUBLIC%3D&pre_shared_key=DUMMYPSK%3D&local_address=10.0.0.2-fd00::2&reserved=1-2-3&mtu=1280&enable_amnezia=true&jc=4&jmin=40&jmax=70&s1=10&s2=20&h1=1&h2=2&h3=3&h4=4&persistent_keepalive_interval=25#wg"
+        val link = "wg://192.0.2.80:51820/?private_key=DUMMYPRIVATE%3D&public_key=DUMMYPUBLIC%3D&pre_shared_key=DUMMYPSK%3D&local_address=10.0.0.2-fd00::2&reserved=1-2-3&mtu=1280&enable_amnezia=true&jc=4&jmin=40&jmax=70&s1=10&s2=20&h1=1&h2=2&h3=3&h4=4&random_trailers=true&disable_cookies=true&persistent_keepalive_interval=25#wg"
         val b = parse<WireGuardBean>(link)
         assertEquals("192.0.2.80", b.peer.address)
         assertEquals(51820, b.peer.port)
@@ -358,6 +358,8 @@ class LinkParserTest {
         assertTrue(b.enableAmnezia)
         assertEquals(4, b.jc)
         assertEquals("1", b.h1)
+        assertTrue(b.randomTrailers)
+        assertTrue(b.disableCookies)
         assertEquals("25", b.peer.persistentKeepalive)
         roundTrip(link)
     }
@@ -379,6 +381,8 @@ class LinkParserTest {
             H2 = 222
             H3 = 333
             H4 = 444
+            RandomTrailers = on
+            DisableCookies = on
 
             [Peer]
             PublicKey = DUMMYPUBLIC=
@@ -397,10 +401,27 @@ class LinkParserTest {
         assertEquals(5, w.jc)
         assertEquals("444", w.h4)
         assertEquals("DUMMYPSK=", w.peer.preSharedKey)
+        assertTrue(w.randomTrailers)
+        assertTrue(w.disableCookies)
         val again = assertNotNull(LinkParser.parseWireGuardConf(LinkExporter.exportWireGuardConf(w), "home"))
         assertEquals(w, again)
         val v6 = assertNotNull(LinkParser.parseWireGuardConf(conf.replace("example.com:51820", "[2001:db8::1]:51820")))
         assertEquals("2001:db8::1", v6.peer.address)
+    }
+
+    @Test
+    fun wireguardConfRejectsInvalidAmnezia31Flags() {
+        val base = """
+            [Interface]
+            PrivateKey = DUMMYPRIVATE=
+            Address = 203.0.113.2/32
+            RandomTrailers = sometimes
+            [Peer]
+            PublicKey = DUMMYPUBLIC=
+            Endpoint = 203.0.113.40:51820
+        """.trimIndent()
+        assertNull(LinkParser.parseWireGuardConf(base))
+        assertNull(LinkParser.parseWireGuardConf(base.replace("RandomTrailers = sometimes", "DisableCookies = sometimes")))
     }
 
     @Test

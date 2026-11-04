@@ -129,6 +129,9 @@ type Device struct {
 		keepaliveTimeoutSec  AtomicUintRange
 		maxHandshakeAttempts AtomicUintRange
 	}
+
+	randomTrailers atomic.Bool
+	disableCookies atomic.Bool
 }
 
 type deviceState uint32

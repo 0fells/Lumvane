@@ -51,6 +51,8 @@ type AmneziaWGOptions struct {
 	RejectAfterTime        AmneziaWGRange `json:"reject_after_time,omitempty"`
 	KeepaliveTimeout       AmneziaWGRange `json:"keepalive_timeout,omitempty"`
 	MaxHandshakeAttempts   AmneziaWGRange `json:"max_handshake_attempts,omitempty"`
+	RandomTrailers         bool           `json:"random_trailers,omitempty"`
+	DisableCookies         bool           `json:"disable_cookies,omitempty"`
 }
 
 type AmneziaWGRange string

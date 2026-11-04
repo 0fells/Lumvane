@@ -82,7 +82,7 @@ class BeanSerializationTest {
             "wg", dial, "priv", WireGuardPeer("wg.example.com", 51820, "pub", "psk", listOf(1, 2, 3), "22-30"),
             listOf("10.0.0.2/32", "fd00::2/128"), 1280, true, 4, "30s",
             true, 5, 50, 1000, 10, 20, 30, 40, "h1", "h2", "h3", "h4", "i1", "i2", "i3", "i4", "i5",
-            "hpk", "10-20", "120s", "5s", "180s", "10s", "5",
+            "hpk", "10-20", "120s", "5s", "180s", "10s", "5", true, true,
         ),
         TailscaleBean(
             "ts", dial, "/state", "key", "https://ctl", true, "host", true, "exit", true,

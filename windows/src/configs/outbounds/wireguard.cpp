@@ -8,6 +8,22 @@
 #include "include/configs/common/utils.h"
 
 namespace Configs {
+    namespace {
+        bool parseAwgBool(const QString& value, bool& result)
+        {
+            const auto normalized = value.trimmed().toLower();
+            if (normalized == "on" || normalized == "true" || normalized == "1") {
+                result = true;
+                return true;
+            }
+            if (normalized == "off" || normalized == "false" || normalized == "0") {
+                result = false;
+                return true;
+            }
+            return false;
+        }
+    }
+
     bool Peer::ParseFromLink(const QString& link)
     {
         auto url = QUrl(link);
@@ -162,6 +178,14 @@ namespace Configs {
                 if (key == "RejectAfterTime") reject_after_time = value, enable_amnezia = true;
                 if (key == "KeepaliveTimeout") keepalive_timeout = value, enable_amnezia = true;
                 if (key == "MaxHandshakeAttempts") max_handshake_attempts = value, enable_amnezia = true;
+                if (key == "RandomTrailers") {
+                    if (!parseAwgBool(value, random_trailers)) return false;
+                    enable_amnezia = true;
+                }
+                if (key == "DisableCookies") {
+                    if (!parseAwgBool(value, disable_cookies)) return false;
+                    enable_amnezia = true;
+                }
             }
             return !private_key.isEmpty() && !peer->public_key.isEmpty();
         }
@@ -209,6 +233,14 @@ namespace Configs {
         if (query.hasQueryItem("reject_after_time")) reject_after_time = query.queryItemValue("reject_after_time"), enable_amnezia = true;
         if (query.hasQueryItem("keepalive_timeout")) keepalive_timeout = query.queryItemValue("keepalive_timeout"), enable_amnezia = true;
         if (query.hasQueryItem("max_handshake_attempts")) max_handshake_attempts = query.queryItemValue("max_handshake_attempts"), enable_amnezia = true;
+        if (query.hasQueryItem("random_trailers")) {
+            if (!parseAwgBool(query.queryItemValue("random_trailers"), random_trailers)) return false;
+            enable_amnezia = true;
+        }
+        if (query.hasQueryItem("disable_cookies")) {
+            if (!parseAwgBool(query.queryItemValue("disable_cookies"), disable_cookies)) return false;
+            enable_amnezia = true;
+        }
         FixAddress();
 
         return !(private_key.isEmpty() || peer->public_key.isEmpty() || server.isEmpty());
@@ -225,7 +257,7 @@ namespace Configs {
         if (object.contains("system")) system = object["system"].toBool();
         if (object.contains("worker_count")) worker_count = object["worker_count"].toInt();
         if (object.contains("udp_timeout")) udp_timeout = object["udp_timeout"].toString();
-        if (object.contains("amnezia_wg")) AmneziaFromJson(object["amnezia_wg"].toObject());
+        if (object.contains("amnezia_wg") && !AmneziaFromJson(object["amnezia_wg"].toObject())) return false;
         FixAddress();
         return true;
     }
@@ -272,6 +304,8 @@ namespace Configs {
             if (!reject_after_time.isEmpty()) query.addQueryItem("reject_after_time", reject_after_time);
             if (!keepalive_timeout.isEmpty()) query.addQueryItem("keepalive_timeout", keepalive_timeout);
             if (!max_handshake_attempts.isEmpty()) query.addQueryItem("max_handshake_attempts", max_handshake_attempts);
+            query.addQueryItem("random_trailers", random_trailers ? "true" : "false");
+            query.addQueryItem("disable_cookies", disable_cookies ? "true" : "false");
         }
 
         mergeUrlQuery(query, outbound::ExportToLink());
@@ -351,7 +385,7 @@ namespace Configs {
 
     QString wireguard::DisplayType()
     {
-        return "WireGuard";
+        return enable_amnezia ? "AmneziaWG" : "WireGuard";
     }
 
     SecurityInfo wireguard::GetSecurity()
@@ -391,12 +425,16 @@ namespace Configs {
         if (!reject_after_time.isEmpty()) object["reject_after_time"] = reject_after_time;
         if (!keepalive_timeout.isEmpty()) object["keepalive_timeout"] = keepalive_timeout;
         if (!max_handshake_attempts.isEmpty()) object["max_handshake_attempts"] = max_handshake_attempts;
+        object["random_trailers"] = random_trailers;
+        object["disable_cookies"] = disable_cookies;
         return object;
     }
 
-    void wireguard::AmneziaFromJson(const QJsonObject& object)
+    bool wireguard::AmneziaFromJson(const QJsonObject& object)
     {
-        if (object.isEmpty()) return;
+        if (object.isEmpty()) return true;
+        if (object.contains("random_trailers") && !object["random_trailers"].isBool()) return false;
+        if (object.contains("disable_cookies") && !object["disable_cookies"].isBool()) return false;
         enable_amnezia = true;
         if (object.contains("jc")) jc = object["jc"].toInt();
         if (object.contains("jmin")) jmin = object["jmin"].toInt();
@@ -421,6 +459,9 @@ namespace Configs {
         if (object.contains("reject_after_time")) reject_after_time = AmneziaRangeFromJson(object["reject_after_time"]);
         if (object.contains("keepalive_timeout")) keepalive_timeout = AmneziaRangeFromJson(object["keepalive_timeout"]);
         if (object.contains("max_handshake_attempts")) max_handshake_attempts = AmneziaRangeFromJson(object["max_handshake_attempts"]);
+        if (object.contains("random_trailers")) random_trailers = object["random_trailers"].toBool();
+        if (object.contains("disable_cookies")) disable_cookies = object["disable_cookies"].toBool();
+        return true;
     }
 
     QString wireguard::AmneziaRangeFromJson(const QJsonValue& value)

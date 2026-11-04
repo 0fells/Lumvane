@@ -107,6 +107,8 @@
     <string name="f_awg_jmin" translatable="false">Jmin</string>
     <string name="f_awg_keepalive_timeout">Keepalive timeout</string>
     <string name="f_awg_max_handshake_attempts">Max handshake attempts</string>
+    <string name="f_awg_random_trailers">Random trailers</string>
+    <string name="f_awg_disable_cookies">Disable cookies</string>
     <string name="f_awg_reject_after_time">Reject after time</string>
     <string name="f_awg_rekey_after_time">Rekey after time</string>
     <string name="f_awg_rekey_timeout">Rekey timeout</string>
@@ -377,7 +379,7 @@
     <string name="sec_advanced">Advanced</string>
     <string name="sec_amnezia">AmneziaWG</string>
     <string name="sec_autoselector">Auto selector</string>
-    <string name="sec_awg3">AmneziaWG 3.0</string>
+    <string name="sec_awg3">AmneziaWG 3.x</string>
     <string name="sec_chain">Chain</string>
     <string name="sec_dial">Connection options</string>
     <string name="sec_hy_obfs">Obfuscation</string>

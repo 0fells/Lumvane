@@ -244,7 +244,7 @@ object SingBoxJson {
         return b
     }
 
-    private fun parseWireGuard(o: JsonObject, name: String, d: DialFields): WireGuardBean {
+    private fun parseWireGuard(o: JsonObject, name: String, d: DialFields): WireGuardBean? {
         val p = (o["peers"] as? JsonArray)?.firstOrNull() as? JsonObject
         fun rangeStr(k: String, a: JsonObject) = a.str(k)
         val peer = if (p == null) {
@@ -262,6 +262,12 @@ object SingBoxJson {
             mtu = o.int("mtu", 1420), system = o.bool("system"), workerCount = o.int("worker_count"), udpTimeout = o.str("udp_timeout"),
         )
         o.obj("amnezia_wg")?.let { a ->
+            fun strictBool(k: String): Boolean? {
+                val value = a[k] ?: return false
+                return (value as? JsonPrimitive)?.takeUnless { it.isString }?.booleanOrNull
+            }
+            val randomTrailers = strictBool("random_trailers") ?: return null
+            val disableCookies = strictBool("disable_cookies") ?: return null
             w = w.copy(
                 enableAmnezia = true, jc = a.int("jc"), jmin = a.int("jmin"), jmax = a.int("jmax"),
                 s1 = a.int("s1"), s2 = a.int("s2"), s3 = a.int("s3"), s4 = a.int("s4"),
@@ -271,6 +277,7 @@ object SingBoxJson {
                 contentPaddingAddition = rangeStr("content_padding_addition", a), rekeyAfterTime = rangeStr("rekey_after_time", a),
                 rekeyTimeout = rangeStr("rekey_timeout", a), rejectAfterTime = rangeStr("reject_after_time", a),
                 keepaliveTimeout = rangeStr("keepalive_timeout", a), maxHandshakeAttempts = rangeStr("max_handshake_attempts", a),
+                randomTrailers = randomTrailers, disableCookies = disableCookies,
             )
         }
         return w

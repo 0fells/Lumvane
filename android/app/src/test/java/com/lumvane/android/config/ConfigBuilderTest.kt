@@ -326,6 +326,7 @@ class ConfigBuilderTest {
             privateKey = "DUMMYPRIVATEKEY", address = listOf("10.7.0.2/32"), mtu = 1280, workerCount = 2,
             peer = WireGuardPeer(address = "192.0.2.60", port = 51820, publicKey = "DUMMYPUBLICKEY", reserved = listOf(1, 2, 3), persistentKeepalive = "25"),
             enableAmnezia = true, jc = 4, jmin = 40, jmax = 70, s1 = 10, s2 = 20, h1 = "100", headerProtectionKey = "DUMMYHPK",
+            randomTrailers = true, disableCookies = true,
         )
         val c = build(bean)
         val r = root(c)
@@ -345,6 +346,8 @@ class ConfigBuilderTest {
         assertEquals(4, awg["jc"]!!.jsonPrimitive.int)
         assertEquals("100", awg.str("h1"))
         assertEquals("DUMMYHPK", awg.str("header_protection_key"))
+        assertTrue(awg["random_trailers"]!!.jsonPrimitive.boolean)
+        assertTrue(awg["disable_cookies"]!!.jsonPrimitive.boolean)
         assertNull(awg["s3"])
         val range = bean.copy(peer = bean.peer.copy(persistentKeepalive = "22-30"), enableAmnezia = false)
         val p2 = root(build(range)).byTag("endpoints", "proxy").arr("peers").single().jsonObject

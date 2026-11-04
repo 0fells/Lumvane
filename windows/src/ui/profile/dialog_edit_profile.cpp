@@ -359,6 +359,7 @@ DialogEditProfile::DialogEditProfile(const QString &_type, int profileOrGroupId,
         LOAD_TYPE("mieru")
         LOAD_TYPE("shadowtls")
         LOAD_TYPE("wireguard")
+        ui->type->addItem(tr("AmneziaWG"), "amneziawg");
         LOAD_TYPE("tailscale")
         LOAD_TYPE("ssh")
         LOAD_TYPE("direct")
@@ -389,7 +390,8 @@ DialogEditProfile::~DialogEditProfile() {
 
 void DialogEditProfile::typeSelected(const QString &newType) {
     QString customType;
-    type = newType;
+    const bool amneziaPreset = newType == "amneziawg";
+    type = amneziaPreset ? "wireguard" : newType;
     bool validType = true;
 
     if (type == "http") {
@@ -524,6 +526,7 @@ void DialogEditProfile::typeSelected(const QString &newType) {
     if (newEnt) {
         this->ent = Configs::dataManager->profilesRepo->NewProfile(type);
         this->ent->gid = groupId;
+        if (amneziaPreset) this->ent->Wireguard()->enable_amnezia = true;
     }
 
     auto showAddressPort = type != "chain"

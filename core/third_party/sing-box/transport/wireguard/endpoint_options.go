@@ -65,6 +65,8 @@ type AmneziaWGOptions struct {
 	RejectAfterTime        string
 	KeepaliveTimeout       string
 	MaxHandshakeAttempts   string
+	RandomTrailers         bool
+	DisableCookies         bool
 }
 
 func (o *AmneziaWGOptions) GenerateIpcLines() (string, error) {
@@ -118,6 +120,17 @@ func (o *AmneziaWGOptions) GenerateIpcLines() (string, error) {
 	writeStr("reject_after_time", o.RejectAfterTime)
 	writeStr("keepalive_timeout", o.KeepaliveTimeout)
 	writeStr("max_handshake_attempts", o.MaxHandshakeAttempts)
+	writeBool := func(key string, value bool) {
+		b.WriteString("\n")
+		b.WriteString(key)
+		if value {
+			b.WriteString("=1")
+		} else {
+			b.WriteString("=0")
+		}
+	}
+	writeBool("random_trailers", o.RandomTrailers)
+	writeBool("disable_cookies", o.DisableCookies)
 	return b.String(), nil
 }
 

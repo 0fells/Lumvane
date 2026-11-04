@@ -9,9 +9,12 @@ import com.lumvane.android.config.model.VlessBean
 import com.lumvane.android.config.model.VmessBean
 import com.lumvane.android.config.model.WireGuardBean
 import com.lumvane.android.config.model.XrayVlessBean
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.jsonObject
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertIs
+import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 class ContentParserTest {
@@ -74,6 +77,16 @@ class ContentParserTest {
         assertEquals(listOf("20000:30000"), b.serverPorts)
         val w = assertIs<WireGuardBean>(r.profiles[2].bean)
         assertEquals(listOf(1, 2, 3), w.peer.reserved)
+    }
+
+    @Test
+    fun singBoxJsonRejectsInvalidAmnezia31Flags() {
+        val base = """{"type":"wireguard","tag":"w","address":["203.0.113.2/32"],"private_key":"DUMMYPRIV=","peers":[{"address":"203.0.113.40","port":51820,"public_key":"DUMMYPUB="}],"amnezia_wg":%s}"""
+        val valid = Json.parseToJsonElement(base.format("""{"random_trailers":true,"disable_cookies":false}""")).jsonObject
+        val parsed = assertIs<WireGuardBean>(SingBoxJson.parseOutbound(valid))
+        assertTrue(parsed.randomTrailers)
+        assertNull(SingBoxJson.parseOutbound(Json.parseToJsonElement(base.format("""{"random_trailers":"true"}""")).jsonObject))
+        assertNull(SingBoxJson.parseOutbound(Json.parseToJsonElement(base.format("""{"disable_cookies":1}""")).jsonObject))
     }
 
     @Test

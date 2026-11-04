@@ -1,4 +1,6 @@
 #include <QApplication>
+#include <QCheckBox>
+#include <QComboBox>
 #include <QDir>
 #include <QFile>
 #include <QJsonArray>
@@ -16,6 +18,8 @@
 #include "include/database/entities/RouteProfile.h"
 #include "include/global/Configs.hpp"
 #include "include/global/Utils.hpp"
+#include "include/ui/profile/dialog_edit_profile.h"
+#include "include/ui/profile/edit_wireguard.h"
 
 namespace {
     void collectMismatches(const QJsonObject &expected, const QJsonObject &actual, const QString &path, QStringList &out) {
@@ -140,6 +144,127 @@ private slots:
         QVERIFY(ent);
         const auto out = ent->outbound->Build().object;
         QCOMPARE(out["tls"].toObject()["spoof"].toString(), QString("decoy.example.com"));
+    }
+
+    void amnezia31ImportBuildAndExportRoundTrip() {
+        const auto conf = QStringLiteral(
+            "[Interface]\n"
+            "PrivateKey = TEST_PRIVATE_KEY\n"
+            "Address = 203.0.113.2/32\n"
+            "Jc = 4\n"
+            "Jmin = 40\n"
+            "Jmax = 70\n"
+            "RandomTrailers = on\n"
+            "DisableCookies = on\n"
+            "\n"
+            "[Peer]\n"
+            "PublicKey = TEST_PUBLIC_KEY\n"
+            "Endpoint = 203.0.113.31:51820\n"
+            "AllowedIPs = 0.0.0.0/0, ::/0\n");
+
+        auto ent = parseOne(conf);
+        QVERIFY(ent);
+        const auto wg = ent->Wireguard();
+        QVERIFY(wg);
+        QVERIFY(wg->enable_amnezia);
+        QVERIFY(wg->random_trailers);
+        QVERIFY(wg->disable_cookies);
+        QCOMPARE(wg->DisplayType(), QString("AmneziaWG"));
+
+        const auto built = wg->Build().object;
+        const auto awg = built["amnezia_wg"].toObject();
+        QCOMPARE(awg["random_trailers"].toBool(), true);
+        QCOMPARE(awg["disable_cookies"].toBool(), true);
+
+        auto fromLink = parseOne(wg->ExportToLink());
+        QVERIFY(fromLink);
+        QVERIFY(fromLink->Wireguard()->random_trailers);
+        QVERIFY(fromLink->Wireguard()->disable_cookies);
+
+        auto fromJson = Configs::ProfilesRepo::NewProfile("wireguard");
+        QVERIFY(fromJson->outbound->ParseFromJson(wg->ExportToJson()));
+        QVERIFY(fromJson->Wireguard()->random_trailers);
+        QVERIFY(fromJson->Wireguard()->disable_cookies);
+    }
+
+    void amnezia31PersistsInDatabase() {
+        auto ent = parseOne(QStringLiteral(
+            "[Interface]\nPrivateKey = TEST_PRIVATE_KEY\nAddress = 203.0.113.2/32\n"
+            "Jc = 1\nRandomTrailers = on\nDisableCookies = on\n"
+            "[Peer]\nPublicKey = TEST_PUBLIC_KEY\nEndpoint = 203.0.113.32:51820\n"));
+        QVERIFY(ent);
+        const auto groups = Configs::dataManager->groupsRepo->GetAllGroupIds();
+        QVERIFY(!groups.isEmpty());
+        QVERIFY(Configs::dataManager->profilesRepo->AddProfile(ent, groups.first()));
+        const int id = ent->id;
+        ent.reset();
+
+        auto loaded = Configs::dataManager->profilesRepo->GetProfile(id);
+        QVERIFY(loaded);
+        QVERIFY(loaded->Wireguard()->random_trailers);
+        QVERIFY(loaded->Wireguard()->disable_cookies);
+    }
+
+    void amnezia31EditorFeedsCoreConfig() {
+        auto ent = Configs::ProfilesRepo::NewProfile("wireguard");
+        auto wg = ent->Wireguard();
+        wg->enable_amnezia = true;
+        wg->private_key = "TEST_PRIVATE_KEY";
+        wg->peer->public_key = "TEST_PUBLIC_KEY";
+        wg->peer->address = "203.0.113.33";
+        wg->peer->port = 51820;
+
+        EditWireguard editor;
+        editor.onStart(ent);
+        auto randomTrailers = editor.findChild<QCheckBox *>("random_trailers");
+        auto disableCookies = editor.findChild<QCheckBox *>("disable_cookies");
+        QVERIFY(randomTrailers);
+        QVERIFY(disableCookies);
+        randomTrailers->setChecked(true);
+        disableCookies->setChecked(true);
+        QVERIFY(editor.onEnd());
+
+        const auto awg = wg->Build().object["amnezia_wg"].toObject();
+        QCOMPARE(awg["random_trailers"].toBool(), true);
+        QCOMPARE(awg["disable_cookies"].toBool(), true);
+    }
+
+    void amnezia31RejectsInvalidFlagsAndKeepsOldProfiles() {
+        const auto prefix = QStringLiteral(
+            "[Interface]\nPrivateKey = TEST_PRIVATE_KEY\nAddress = 203.0.113.2/32\n");
+        const auto peer = QStringLiteral(
+            "[Peer]\nPublicKey = TEST_PUBLIC_KEY\nEndpoint = 203.0.113.34:51820\n");
+        QVERIFY(!parseOne(prefix + "RandomTrailers = sometimes\n" + peer));
+        QVERIFY(!parseOne(prefix + "DisableCookies = sometimes\n" + peer));
+
+        auto oldAwg = parseOne(prefix + "Jc = 3\nJmin = 40\nJmax = 60\n" + peer);
+        QVERIFY(oldAwg);
+        QVERIFY(oldAwg->Wireguard()->enable_amnezia);
+        QVERIFY(!oldAwg->Wireguard()->random_trailers);
+        QVERIFY(!oldAwg->Wireguard()->disable_cookies);
+
+        auto plainWg = parseOne(prefix + peer);
+        QVERIFY(plainWg);
+        QVERIFY(!plainWg->Wireguard()->enable_amnezia);
+        QCOMPARE(plainWg->Wireguard()->DisplayType(), QString("WireGuard"));
+        QVERIFY(!plainWg->Wireguard()->Build().object.contains("amnezia_wg"));
+    }
+
+    void amneziaProfileTypeEnablesPreset() {
+        const auto groups = Configs::dataManager->groupsRepo->GetAllGroupIds();
+        QVERIFY(!groups.isEmpty());
+
+        DialogEditProfile dialog("wireguard", groups.first());
+        auto type = dialog.findChild<QComboBox *>("type");
+        QVERIFY(type);
+        const int amneziaIndex = type->findData("amneziawg");
+        QVERIFY(amneziaIndex >= 0);
+        QCOMPARE(type->itemText(amneziaIndex), QString("AmneziaWG"));
+
+        type->setCurrentIndex(amneziaIndex);
+        auto enableAmnezia = dialog.findChild<QCheckBox *>("enable_amnezia");
+        QVERIFY(enableAmnezia);
+        QVERIFY(enableAmnezia->isChecked());
     }
 
     void routeShareLinkRoundTrip() {

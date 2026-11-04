@@ -945,6 +945,10 @@ You can provide only some of them; the other states keep the built-in icons.</so
 <context>
     <name>DialogEditProfile</name>
     <message>
+        <source>AmneziaWG</source>
+        <translation>AmneziaWG</translation>
+    </message>
+    <message>
         <source>Edit</source>
         <translation>Редактировать</translation>
     </message>
@@ -3668,6 +3672,22 @@ If websites do not open while DNS works, switch the stack to gvisor. The log sho
     <message>
         <source>Max Handshake Attempts</source>
         <translation>Макс. попыток рукопожатия</translation>
+    </message>
+    <message>
+        <source>AmneziaWG 3.1. Append random data after handshake and transport packets.</source>
+        <translation>AmneziaWG 3.1. Добавлять случайные данные после пакетов рукопожатия и транспорта.</translation>
+    </message>
+    <message>
+        <source>Random Trailers</source>
+        <translation>Случайные хвосты</translation>
+    </message>
+    <message>
+        <source>AmneziaWG 3.1. Disable cookie replies and handshake rate limiting.</source>
+        <translation>AmneziaWG 3.1. Отключить ответы cookie и ограничение частоты рукопожатий.</translation>
+    </message>
+    <message>
+        <source>Disable Cookies</source>
+        <translation>Отключить cookie</translation>
     </message>
     <message>
         <source>Pre Shared Key</source>

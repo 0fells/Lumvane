@@ -444,13 +444,18 @@ object LinkParser {
         u.get("workers")?.toIntOrNull()?.let { w = w.copy(workerCount = it) }
         u.get("udp_timeout")?.let { w = w.copy(udpTimeout = it) }
         if (u.get("enable_amnezia") == "true") w = w.copy(enableAmnezia = true)
-        for ((k, v) in u.query) w = applyAmnezia(w, k.lowercase(), v)
+        for ((k, v) in u.query) w = applyAmnezia(w, k.lowercase(), v) ?: return null
         if (w.privateKey.isEmpty() || w.peer.publicKey.isEmpty() || w.peer.address.isEmpty()) return null
         return w
     }
 
-    private fun applyAmnezia(w: WireGuardBean, key: String, v: String): WireGuardBean {
+    private fun applyAmnezia(w: WireGuardBean, key: String, v: String): WireGuardBean? {
         fun i() = v.toIntOrNull() ?: 0
+        fun flag(): Boolean? = when (v.trim().lowercase()) {
+            "on", "true", "1" -> true
+            "off", "false", "0" -> false
+            else -> null
+        }
         val r = when (key) {
             "jc" -> w.copy(jc = i())
             "jmin" -> w.copy(jmin = i())
@@ -475,6 +480,8 @@ object LinkParser {
             "reject_after_time", "rejectaftertime" -> w.copy(rejectAfterTime = v)
             "keepalive_timeout", "keepalivetimeout" -> w.copy(keepaliveTimeout = v)
             "max_handshake_attempts", "maxhandshakeattempts" -> w.copy(maxHandshakeAttempts = v)
+            "random_trailers", "randomtrailers" -> w.copy(randomTrailers = flag() ?: return null)
+            "disable_cookies", "disablecookies" -> w.copy(disableCookies = flag() ?: return null)
             else -> return w
         }
         return r.copy(enableAmnezia = true)
@@ -504,7 +511,7 @@ object LinkParser {
                         w = w.copy(peer = w.peer.copy(address = host, port = value.substring(colon + 1).trim().toIntOrNull() ?: 0))
                     }
                 }
-                else -> w = applyAmnezia(w, key.lowercase(), value)
+                else -> w = applyAmnezia(w, key.lowercase(), value) ?: return null
             }
         }
         w = w.copy(address = fixAddress(w.address))

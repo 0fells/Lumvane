@@ -337,6 +337,8 @@ data class WireGuardBean(
     val rejectAfterTime: String = "",
     val keepaliveTimeout: String = "",
     val maxHandshakeAttempts: String = "",
+    val randomTrailers: Boolean = false,
+    val disableCookies: Boolean = false,
 ) : OutboundBean
 
 @Serializable

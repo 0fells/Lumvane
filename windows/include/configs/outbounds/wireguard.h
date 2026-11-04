@@ -59,6 +59,8 @@ namespace Configs
         QString reject_after_time;
         QString keepalive_timeout;
         QString max_handshake_attempts;
+        bool random_trailers = false;
+        bool disable_cookies = false;
 
         bool ParseFromLink(const QString& link) override;
         bool ParseFromJson(const QJsonObject& object) override;
@@ -77,7 +79,7 @@ namespace Configs
 
         private:
         QJsonObject AmneziaToJson();
-        void AmneziaFromJson(const QJsonObject& object);
+        bool AmneziaFromJson(const QJsonObject& object);
         static QString AmneziaRangeFromJson(const QJsonValue& value);
         void FixAddress();
     };

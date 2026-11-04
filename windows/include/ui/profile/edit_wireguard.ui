@@ -394,6 +394,26 @@
       <item row="23" column="1">
        <widget class="QLineEdit" name="max_handshake_attempts"/>
       </item>
+      <item row="25" column="0" colspan="2">
+       <widget class="QCheckBox" name="random_trailers">
+        <property name="toolTip">
+         <string>AmneziaWG 3.1. Append random data after handshake and transport packets.</string>
+        </property>
+        <property name="text">
+         <string>Random Trailers</string>
+        </property>
+       </widget>
+      </item>
+      <item row="25" column="2" colspan="2">
+       <widget class="QCheckBox" name="disable_cookies">
+        <property name="toolTip">
+         <string>AmneziaWG 3.1. Disable cookie replies and handshake rate limiting.</string>
+        </property>
+        <property name="text">
+         <string>Disable Cookies</string>
+        </property>
+       </widget>
+      </item>
      </layout>
     </widget>
    </item>
@@ -434,6 +454,8 @@
   <tabstop>reject_after_time</tabstop>
   <tabstop>keepalive_timeout</tabstop>
   <tabstop>max_handshake_attempts</tabstop>
+  <tabstop>random_trailers</tabstop>
+  <tabstop>disable_cookies</tabstop>
  </tabstops>
  <resources/>
  <connections/>

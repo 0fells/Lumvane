@@ -422,6 +422,8 @@ private fun WireGuardForm(b: WireGuardBean, onChange: (OutboundBean) -> Unit) {
             TextF(stringResource(R.string.f_awg_reject_after_time), b.rejectAfterTime, { onChange(b.copy(rejectAfterTime = it)) })
             TextF(stringResource(R.string.f_awg_keepalive_timeout), b.keepaliveTimeout, { onChange(b.copy(keepaliveTimeout = it)) })
             TextF(stringResource(R.string.f_awg_max_handshake_attempts), b.maxHandshakeAttempts, { onChange(b.copy(maxHandshakeAttempts = it)) })
+            SwitchF(stringResource(R.string.f_awg_random_trailers), b.randomTrailers, { onChange(b.copy(randomTrailers = it)) })
+            SwitchF(stringResource(R.string.f_awg_disable_cookies), b.disableCookies, { onChange(b.copy(disableCookies = it)) })
         }
     }
     DialSection(b.dial) { onChange(b.copy(dial = it)) }
