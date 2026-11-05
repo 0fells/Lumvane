@@ -72,7 +72,7 @@ jobs:
           $PSNativeCommandUseErrorActionPreference = $true
           go build -o $env:RUNNER_TEMP\LumvaneCore.exe -trimpath -ldflags=-checklinkname=0 -tags $env:WIN_TAGS .
           go vet -tags $env:WIN_TAGS ./...
-          go test -count=1 -ldflags=-checklinkname=0 -tags $env:WIN_TAGS .
+          go test -count=1 -ldflags=-checklinkname=0 -tags $env:WIN_TAGS ./...
 
       - name: Android core
         shell: pwsh

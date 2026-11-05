@@ -1,6 +1,7 @@
 package main
 
 import (
+	"LumvaneCore/internal/boxdns"
 	"LumvaneCore/internal/boxmain"
 	"LumvaneCore/ipc"
 	"LumvaneCore/parentcheck"
@@ -115,6 +116,9 @@ func RunCore() {
 		log.Fatalf("failed to connect to GUI socket after 10 attempts: %v", err)
 	}
 
+	if err := boxdns.Start(); err != nil {
+		log.Fatalf("initialize interface monitor: %v", err)
+	}
 	fmt.Println("Core Has Successfully Connected to Lumvane!")
 	runDispatch(conn)
 }

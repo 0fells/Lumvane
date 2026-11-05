@@ -21,22 +21,12 @@ const (
 	setMarkAddr           = "127.3.2.1"
 )
 
-var dnsIsSet bool
-
 func (d *DnsManager) HandleSystemDNS(ifc *control.Interface, flag int) {
 	if d == nil {
-		log.Println("No DnsManager, you may need to restart Lumvane")
 		return
 	}
-	if ifc != nil {
-		if !dnsIsSet {
-			d.restoreSystemDNS(*ifc)
-		} else {
-			d.setSystemDNS(*ifc)
-		}
-		if d.lastIfc != nil && d.lastIfc.Index != ifc.Index {
-			d.restoreSystemDNS(*d.lastIfc)
-		}
+	if err := d.dnsState.reconcile(ifc, nil, d.setSystemDNS, d.restoreSystemDNS); err != nil {
+		log.Println("[HandleSystemDNS]", err)
 	}
 }
 
@@ -125,128 +115,87 @@ func (d *DnsManager) isIfcDNSDhcp(ifc control.Interface) (dhcp bool, err error) 
 	return true, nil
 }
 
-func (d *DnsManager) restoreSystemDNS(ifx control.Interface) {
+func (d *DnsManager) restoreSystemDNS(ifx control.Interface) error {
 	luid, err := winipcfg.LUIDFromIndex(uint32(ifx.Index))
 	if err != nil {
-		log.Println("[restoreSystemDNS] failed to get luid from index:", err)
-		return
+		return E.Cause(err, "resolve DNS interface")
 	}
-
 	dnsServers, err := luid.DNS()
 	if err != nil {
-		log.Println("[restoreSystemDNS] failed to get luid dns servers:", err)
-		return
+		return E.Cause(err, "read interface DNS")
 	}
-
-	isDhcp := false
-	newDnsServers := make([]netip.Addr, 0)
-	wasSet := false
+	isDhcp, wasSet := false, false
+	var servers []netip.Addr
 	for _, server := range dnsServers {
 		if server.String() == setMarkAddr || server.String() == dhcpMarkAddr {
-			isDhcp = server.String() == dhcpMarkAddr
-			wasSet = true
+			isDhcp, wasSet = server.String() == dhcpMarkAddr, true
 			continue
 		}
-		newDnsServers = append(newDnsServers, server)
+		servers = append(servers, server)
 	}
-
 	if !wasSet {
-		log.Println("[restoreSystemDNS] no action needed")
-		return
+		return nil
 	}
-
-	if len(newDnsServers) > 0 && newDnsServers[0].String() == localAddr {
-		newDnsServers = newDnsServers[1:]
+	if len(servers) > 0 && servers[0].String() == localAddr {
+		servers = servers[1:]
 	}
-
 	if isDhcp {
-		err = luid.SetDNS(winipcfg.AddressFamily(windows.AF_INET), nil, nil)
-	} else {
-		err = luid.SetDNS(winipcfg.AddressFamily(windows.AF_INET), newDnsServers, nil)
+		servers = nil
 	}
-	if err != nil {
-		log.Println("[restoreSystemDNS] failed to set dns servers:", err)
-	} else {
-		_ = windnsapi.FlushResolverCache()
+	if err = luid.SetDNS(winipcfg.AddressFamily(windows.AF_INET), servers, nil); err != nil {
+		return E.Cause(err, "restore interface DNS")
 	}
-
+	_ = windnsapi.FlushResolverCache()
 	log.Println("[restoreSystemDNS] Local DNS Server removed for:", ifx.Name)
+	return nil
 }
 
-func (d *DnsManager) setSystemDNS(ifx control.Interface) {
+func (d *DnsManager) setSystemDNS(ifx control.Interface) error {
 	luid, err := winipcfg.LUIDFromIndex(uint32(ifx.Index))
 	if err != nil {
-		log.Println("[setSystemDNS] failed to get luid from index:", err)
-		return
+		return E.Cause(err, "resolve DNS interface")
 	}
-
 	dnsServers, err := luid.DNS()
 	if err != nil {
-		log.Println("[setSystemDNS] failed to get luid dns servers:", err)
-		return
+		return E.Cause(err, "read interface DNS")
 	}
-
-	wasSet := false
-	wasDHCP := false
-	newDnsServers := make([]netip.Addr, 0)
+	wasSet, wasDHCP := false, false
+	var servers []netip.Addr
 	for _, server := range dnsServers {
 		if server.String() == setMarkAddr || server.String() == dhcpMarkAddr {
-			wasSet = true
-			wasDHCP = server.String() == dhcpMarkAddr
+			wasSet, wasDHCP = true, server.String() == dhcpMarkAddr
 			continue
 		}
-		newDnsServers = append(newDnsServers, server)
+		servers = append(servers, server)
 	}
-	if wasSet && len(newDnsServers) > 0 && newDnsServers[0].String() == localAddr {
-		newDnsServers = newDnsServers[1:]
+	if wasSet && len(servers) > 0 && servers[0].String() == localAddr {
+		servers = servers[1:]
 	}
-	serverAddr, _ := netip.ParseAddr(localAddr)
-	newDnsServers = append([]netip.Addr{serverAddr}, newDnsServers...)
-
 	dhcp, err := d.isIfcDNSDhcp(ifx)
 	if err != nil {
-		log.Println("[setSystemDNS] failed to determine whether ifc DNS is dhcp:", err)
+		return E.Cause(err, "read interface DNS mode")
 	}
+	servers = append([]netip.Addr{netip.MustParseAddr(localAddr)}, servers...)
+	marker := setMarkAddr
 	if dhcp || wasDHCP {
-		markAddr, _ := netip.ParseAddr(dhcpMarkAddr)
-		newDnsServers = append(newDnsServers, markAddr)
-	} else {
-		markAddr, _ := netip.ParseAddr(setMarkAddr)
-		newDnsServers = append(newDnsServers, markAddr)
+		marker = dhcpMarkAddr
 	}
-
-	if err = luid.SetDNS(winipcfg.AddressFamily(windows.AF_INET), newDnsServers, nil); err != nil {
-		log.Println("[setSystemDNS] failed to set dns servers:", err)
-	} else {
-		_ = windnsapi.FlushResolverCache()
+	servers = append(servers, netip.MustParseAddr(marker))
+	if err = luid.SetDNS(winipcfg.AddressFamily(windows.AF_INET), servers, nil); err != nil {
+		return E.Cause(err, "set interface DNS")
 	}
-
+	_ = windnsapi.FlushResolverCache()
 	log.Println("[setSystemDNS] Local DNS Server added for:", ifx.Name)
+	return nil
 }
 
 func (d *DnsManager) SetSystemDNS(ifc *control.Interface, clear bool) error {
 	if d == nil {
-		log.Println("No DnsManager, you may need to restart Lumvane")
-		return E.New("No dns Manager, you may need to restart Lumvane")
+		return E.New("No DNS manager, restart Lumvane")
 	}
-
-	if ifc == nil {
+	if ifc == nil && d.Monitor != nil {
 		ifc = d.Monitor.DefaultInterface()
-		if ifc == nil {
-			log.Println("Default interface is nil!")
-			return E.New("Default interface is nil!")
-		}
 	}
-	log.Println("[SetSystemDNS] Setting system dns for", ifc.Name, "clear is", clear)
-
-	if clear {
-		dnsIsSet = false
-		d.restoreSystemDNS(*ifc)
-		return nil
-	} else {
-		dnsIsSet = true
-		d.lastIfc = ifc
-		d.setSystemDNS(*ifc)
-		return nil
-	}
+	enabled := !clear
+	return d.dnsState.reconcile(ifc, &enabled, d.setSystemDNS, d.restoreSystemDNS)
 }

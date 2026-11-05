@@ -11,34 +11,36 @@ import (
 var DnsManagerInstance *DnsManager
 
 type DnsManager struct {
-	Monitor tun.DefaultInterfaceMonitor
-	lastIfc *control.Interface
+	Monitor  tun.DefaultInterfaceMonitor
+	dnsState systemDNSState
 }
 
-func init() {
-	logger := logger2.NOP()
-	updMonitor, err := tun.NewNetworkUpdateMonitor(logger)
-	if err != nil {
-		fmt.Println("Could not create NetworkUpdateMonitor")
-		return
+func Start() error {
+	if DnsManagerInstance != nil {
+		return nil
 	}
-	monitor, err := tun.NewDefaultInterfaceMonitor(updMonitor, logger, tun.DefaultInterfaceMonitorOptions{
+	logger := logger2.NOP()
+	updates, err := tun.NewNetworkUpdateMonitor(logger)
+	if err != nil {
+		return fmt.Errorf("create network update monitor: %w", err)
+	}
+	monitor, err := tun.NewDefaultInterfaceMonitor(updates, logger, tun.DefaultInterfaceMonitorOptions{
 		InterfaceFinder: control.NewDefaultInterfaceFinder(),
 	})
 	if err != nil {
-		fmt.Println("Could not create DefaultInterfaceMonitor")
-		return
+		return fmt.Errorf("create default interface monitor: %w", err)
 	}
-	DnsManagerInstance = &DnsManager{Monitor: monitor}
-	monitor.RegisterCallback(DnsManagerInstance.HandleSystemDNS)
-	if err = updMonitor.Start(); err != nil {
-		fmt.Println("Could not start updMonitor")
-		return
+	manager := &DnsManager{Monitor: monitor}
+	monitor.RegisterCallback(manager.HandleSystemDNS)
+	if err = updates.Start(); err != nil {
+		return fmt.Errorf("start network update monitor: %w", err)
 	}
 	if err = monitor.Start(); err != nil {
-		fmt.Println("Could not start monitor")
-		return
+		_ = updates.Close()
+		return fmt.Errorf("start default interface monitor: %w", err)
 	}
+	DnsManagerInstance = manager
+	return nil
 }
 
 func DefaultInterface() *control.Interface {
