@@ -60,6 +60,11 @@
             </intent-filter>
         </activity>
 
+        <activity
+            android:name=".ui.scanner.QrScanActivity"
+            android:exported="false"
+            android:screenOrientation="portrait" />
+
         <service
             android:name=".service.LumVpnService"
             android:exported="true"

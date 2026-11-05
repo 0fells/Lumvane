@@ -1,5 +1,6 @@
 package com.lumvane.android.service
 
+import com.lumvane.android.R
 import android.net.ConnectivityManager
 import android.net.LinkProperties
 import android.net.Network
@@ -52,11 +53,13 @@ class BoxPlatform(
         } else {
             for (r in v4 + v6) splitCidr(r)?.let { (ip, p) -> b.addRoute(ip, p) }
         }
-        for (d in spec.dnsServers) runCatching { b.addDnsServer(d) }
+        for (d in spec.dnsServers) b.addDnsServer(d)
+        val missing: (String) -> Unit = { name -> VpnController.appLog(service.getString(R.string.vpn_app_missing, name)) }
         if (spec.includePackage.isNotEmpty()) {
-            for (p in spec.includePackage) runCatching { b.addAllowedApplication(p) }
+            val applied = applyApplicationFilter(spec.includePackage, { b.addAllowedApplication(it) }, missing)
+            check(applied > 0) { service.getString(R.string.vpn_apps_missing) }
         } else {
-            for (p in spec.excludePackage) runCatching { b.addDisallowedApplication(p) }
+            applyApplicationFilter(spec.excludePackage, { b.addDisallowedApplication(it) }, missing)
         }
         spec.httpProxy?.let { hp ->
             if (Build.VERSION.SDK_INT >= 29 && hp.server.isNotEmpty()) {
@@ -184,9 +187,16 @@ class BoxPlatform(
             c != null && !c.hasTransport(NetworkCapabilities.TRANSPORT_VPN) &&
                 cm.getLinkProperties(it)?.interfaceName != null
         }
-        if (candidates.isEmpty()) return null
-        cm.activeNetwork?.let { if (it in candidates) return it }
-        return candidates.minByOrNull { transportRank(cm.getNetworkCapabilities(it)) }
+        val preferences = candidates.mapNotNull { network ->
+            cm.getNetworkCapabilities(network)?.let { caps ->
+                network to NetworkPreference(
+                    validated = caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED),
+                    captivePortal = caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_CAPTIVE_PORTAL),
+                    transportRank = transportRank(caps),
+                )
+            }
+        }
+        return selectUnderlyingNetwork(preferences, cm.activeNetwork)
     }
 
     private fun transportRank(c: NetworkCapabilities?): Int = when {

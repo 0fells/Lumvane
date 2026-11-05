@@ -58,14 +58,17 @@ object VpnController {
 
     fun stop(context: Context) {
         VpnPrefs(context).wantRunning = false
+        val request = vpnRequests.next()
         if (_state.value is VpnState.Stopped || _state.value is VpnState.Error) {
             _state.value = VpnState.Stopped
             return
         }
-        context.startService(Intent(context, LumVpnService::class.java).setAction(LumVpnService.ACTION_STOP))
+        context.startService(Intent(context, LumVpnService::class.java).setAction(LumVpnService.ACTION_STOP)
+            .putExtra(LumVpnService.EXTRA_REQUEST, request))
     }
 
     fun reconnect(context: Context) {
+        VpnPrefs(context).wantRunning = true
         send(context, LumVpnService.ACTION_RECONNECT)
     }
 
@@ -79,9 +82,21 @@ object VpnController {
             .sortedByDescending { it.createdAt }
 
     private fun send(context: Context, action: String, fresh: Boolean = false) {
-        ContextCompat.startForegroundService(
-            context, Intent(context, LumVpnService::class.java).setAction(action).putExtra(LumVpnService.EXTRA_FRESH, fresh),
-        )
+        val request = vpnRequests.next()
+        if (_state.value !is VpnState.Started) _state.value = VpnState.Starting
+        try {
+            ContextCompat.startForegroundService(
+                context, Intent(context, LumVpnService::class.java).setAction(action)
+                    .putExtra(LumVpnService.EXTRA_FRESH, fresh).putExtra(LumVpnService.EXTRA_REQUEST, request),
+            )
+        } catch (e: Exception) {
+            if (vpnRequests.isCurrent(request)) {
+                VpnPrefs(context).wantRunning = false
+                vpnRequests.next()
+                _state.value = VpnState.Error(e.message.orEmpty())
+            }
+            throw e
+        }
     }
 
     internal fun setAutoStatus(s: AutoStatus?) {

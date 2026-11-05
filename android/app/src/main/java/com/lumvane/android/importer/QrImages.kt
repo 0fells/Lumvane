@@ -34,6 +34,7 @@ object QrImages {
     }
 
     fun scanOptions(prompt: String = ""): ScanOptions = ScanOptions().apply {
+        setCaptureActivity(com.lumvane.android.ui.scanner.QrScanActivity::class.java)
         setDesiredBarcodeFormats(ScanOptions.QR_CODE)
         setBeepEnabled(false)
         setOrientationLocked(false)

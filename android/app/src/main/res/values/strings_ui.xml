@@ -512,4 +512,16 @@
     <string name="route_select_cd">Use profile %1$s</string>
     <string name="profile_drag_handle">Drag to reorder</string>
     <string name="stats_share">Share of total traffic</string>
+    <string name="vpn_app_missing">Skipped an app that is no longer installed: %1$s</string>
+    <string name="vpn_apps_missing">None of the selected VPN apps are installed. Update the app selection before connecting.</string>
+    <string name="qr_camera_permission">Allow camera access to scan a QR code. You can also choose an image.</string>
+    <string name="qr_allow_camera">Camera access</string>
+    <string name="qr_no_camera">No camera is available. Choose an image containing a QR code.</string>
+    <string name="qr_camera_error">The camera could not be opened. Close other camera apps and try again.</string>
+    <string name="qr_retry_camera">Try camera again</string>
+    <string name="qr_flash_on">Turn on flashlight</string>
+    <string name="qr_flash_off">Turn off flashlight</string>
+    <string name="qr_choose_image">Choose QR image</string>
+    <string name="qr_image_not_found">No QR code was found in this image, or the image could not be opened.</string>
+    <string name="qr_scan_hint">Place the entire QR code inside the frame. Keep the camera steady and avoid glare.</string>
 </resources>

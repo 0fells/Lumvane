@@ -475,4 +475,16 @@
     <string name="route_select_cd">Использовать профиль %1$s</string>
     <string name="profile_drag_handle">Перетащите, чтобы изменить порядок</string>
     <string name="stats_share">Доля от общего трафика</string>
+    <string name="vpn_app_missing">Пропущено удаленное приложение: %1$s</string>
+    <string name="vpn_apps_missing">Ни одно из выбранных VPN-приложений не установлено. Обновите список перед подключением.</string>
+    <string name="qr_camera_permission">Разрешите доступ к камере для сканирования QR-кода. Также можно выбрать изображение.</string>
+    <string name="qr_allow_camera">Доступ к камере</string>
+    <string name="qr_no_camera">Камера недоступна. Выберите изображение с QR-кодом.</string>
+    <string name="qr_camera_error">Не удалось открыть камеру. Закройте другие приложения камеры и повторите попытку.</string>
+    <string name="qr_retry_camera">Повторить запуск камеры</string>
+    <string name="qr_flash_on">Включить фонарик</string>
+    <string name="qr_flash_off">Выключить фонарик</string>
+    <string name="qr_choose_image">Выбрать изображение QR</string>
+    <string name="qr_image_not_found">QR-код не найден или изображение не удалось открыть.</string>
+    <string name="qr_scan_hint">Поместите QR-код целиком в рамку. Держите камеру неподвижно и избегайте бликов.</string>
 </resources>

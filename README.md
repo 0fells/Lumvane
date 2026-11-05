@@ -29,9 +29,9 @@ Lumvane управляет профилями прокси, подписками
 - Автоматическая проверка новых выпусков с предложением открыть страницу обновления.
 - Интерфейс на русском и английском, светлая и тёмная темы.
 
-**Windows**: режим Tun или системный прокси, системный DNS, трей с выбором профиля, глобальные горячие клавиши, автозапуск, ссылки `lumvane://`.
+**Windows**: режим Tun или системный прокси, системный DNS с восстановлением при смене интерфейса и сообщениями об ошибках, трей с выбором профиля, глобальные горячие клавиши, автозапуск, ссылки `lumvane://`.
 
-**Android**: VPN без root, прокси для отдельных приложений, плитка быстрых настроек, запуск после загрузки и Always-on VPN, импорт базы `lumvane.db` из Windows-версии. Пароли и ключи хранятся зашифрованными в Android Keystore.
+**Android**: сканер QR с портретным экраном, фонариком и импортом изображения, VPN без root, прокси для отдельных приложений, плитка быстрых настроек, запуск после загрузки и Always-on VPN, импорт базы `lumvane.db` из Windows-версии. Пароли и ключи хранятся зашифрованными в Android Keystore.
 
 ## Скриншоты
 
@@ -129,9 +129,9 @@ Lumvane manages proxy profiles, subscriptions and routing and runs them on the s
 - Automatic checks for new releases with a prompt to open the update page.
 - Russian and English interface, light and dark themes.
 
-**Windows**: Tun mode or system proxy, system DNS, tray with a profile picker, global hotkeys, autostart, `lumvane://` links.
+**Windows**: Tun mode or system proxy, system DNS with restoration across interface changes and error reporting, tray with a profile picker, global hotkeys, autostart, `lumvane://` links.
 
-**Android**: VPN without root, per-app proxy, Quick Settings tile, start on boot and Always-on VPN, import of the `lumvane.db` database from the Windows app. Passwords and keys are stored encrypted with the Android Keystore.
+**Android**: portrait QR scanner with flashlight and image import, VPN without root, per-app proxy, Quick Settings tile, start on boot and Always-on VPN, import of the `lumvane.db` database from the Windows app. Passwords and keys are stored encrypted with the Android Keystore.
 
 ## Screenshots
 

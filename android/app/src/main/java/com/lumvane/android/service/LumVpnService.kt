@@ -33,6 +33,7 @@ import kotlinx.serialization.json.jsonObject
 class LumVpnService : VpnService() {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val lifecycle = Mutex()
+    private var latestStartId = 0
     private var statsJob: Job? = null
     private var platform: BoxPlatform? = null
     private val recordLock = Mutex()
@@ -43,16 +44,26 @@ class LumVpnService : VpnService() {
     private var statsProfileId = -1L
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        latestStartId = startId
+        val incoming = intent?.getLongExtra(EXTRA_REQUEST, 0L) ?: 0L
+        val request = if (incoming > 0L) {
+            vpnRequests.adopt(incoming)
+            incoming
+        } else {
+            if (intent?.action != ACTION_STOP) VpnPrefs(this).wantRunning = true
+            vpnRequests.next()
+        }
+        if (!vpnRequests.isCurrent(request)) return START_NOT_STICKY
         when (intent?.action) {
             ACTION_STOP -> {
                 VpnPrefs(this).wantRunning = false
                 enterForeground(getString(R.string.vpn_stopping))
-                scope.launch { shutdown(stopSelf = true) }
+                scope.launch { shutdown(request, startId) }
             }
             else -> {
                 enterForeground(getString(R.string.vpn_connecting))
                 val fresh = intent?.getBooleanExtra(EXTRA_FRESH, false) == true
-                scope.launch { restart(fresh) }
+                scope.launch { restart(fresh, request, startId) }
             }
         }
         return START_NOT_STICKY
@@ -77,14 +88,16 @@ class LumVpnService : VpnService() {
             .onFailure { VpnController.appLog("Config rebuild failed, using the saved one: " + it.message.orEmpty()) }
     }
 
-    private suspend fun restart(fresh: Boolean): Unit = lifecycle.withLock {
+    private suspend fun restart(fresh: Boolean, request: Long, startId: Int): Unit = lifecycle.withLock {
+        if (!canStart(request)) return@withLock
         if (!fresh) rebuildLast()
+        if (!canStart(request)) return@withLock
         val saved = VpnPrefs(this).loadLast()
         recordTraffic()
         stopCore()
         if (saved == null) {
             VpnController.setState(VpnState.Error("No saved profile"))
-            finish()
+            finish(startId)
             return@withLock
         }
         VpnController.setState(VpnState.Starting)
@@ -104,7 +117,12 @@ class LumVpnService : VpnService() {
                 xrayOutboundDNSAddress = opts.xrayOutboundDnsAddress
                 xrayOutboundDNSStrategy = opts.xrayOutboundDnsStrategy
             }
+            if (!canStart(request)) return@withLock
             Lumcore.start(so)
+            if (!canStart(request)) {
+                stopCore()
+                return@withLock
+            }
             VpnController.setTraffic(TrafficStats())
             recordedUp = 0
             recordedDown = 0
@@ -119,17 +137,23 @@ class LumVpnService : VpnService() {
             platform?.closeDefaultInterfaceMonitor()
             platform?.closeTun()
             platform = null
-            VpnController.setState(VpnState.Error(t.message ?: t.javaClass.simpleName))
-            finish()
+            if (vpnRequests.isCurrent(request)) {
+                VpnController.setState(VpnState.Error(t.message ?: t.javaClass.simpleName))
+                finish(startId)
+            }
         }
     }
 
-    private suspend fun shutdown(stopSelf: Boolean): Unit = lifecycle.withLock {
+    private fun canStart(request: Long): Boolean =
+        vpnRequests.isCurrent(request) && VpnPrefs(this).wantRunning
+
+    private suspend fun shutdown(request: Long, startId: Int): Unit = lifecycle.withLock {
+        if (!vpnRequests.isCurrent(request)) return@withLock
         recordTraffic()
         if (VpnController.state.value !is VpnState.Error) VpnController.setState(VpnState.Stopping)
         stopCore()
         if (VpnController.state.value !is VpnState.Error) VpnController.setState(VpnState.Stopped)
-        if (stopSelf) finish()
+        if (vpnRequests.isCurrent(request)) finish(startId)
     }
 
     private fun stopCore() {
@@ -144,9 +168,8 @@ class LumVpnService : VpnService() {
         platform = null
     }
 
-    private fun finish() {
-        ServiceCompat.stopForeground(this, ServiceCompat.STOP_FOREGROUND_REMOVE)
-        stopSelf()
+    private fun finish(startId: Int) {
+        if (stopSelfResult(startId)) ServiceCompat.stopForeground(this, ServiceCompat.STOP_FOREGROUND_REMOVE)
     }
 
     private fun onNetworkChanged() {
@@ -270,7 +293,8 @@ class LumVpnService : VpnService() {
 
     override fun onRevoke() {
         VpnPrefs(this).wantRunning = false
-        scope.launch { shutdown(stopSelf = true) }
+        val request = vpnRequests.next()
+        scope.launch { shutdown(request, latestStartId) }
     }
 
     override fun onDestroy() {
@@ -285,6 +309,7 @@ class LumVpnService : VpnService() {
     }
 
     companion object {
+        const val EXTRA_REQUEST = "vpn_request"
         private const val RECORD_INTERVAL_MS = 60_000L
 
         private const val CONNECTIONS_POLL_TICKS = 5

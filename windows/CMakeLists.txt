@@ -1,6 +1,6 @@
 cmake_minimum_required(VERSION 3.20)
 
-project(Lumvane VERSION 1.0.3)
+project(Lumvane VERSION 1.0.4)
 
 set(CMAKE_INCLUDE_CURRENT_DIR ON)
 

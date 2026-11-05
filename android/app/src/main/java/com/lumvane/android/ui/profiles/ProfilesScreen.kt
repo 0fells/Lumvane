@@ -76,7 +76,6 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.journeyapps.barcodescanner.ScanContract
-import com.journeyapps.barcodescanner.ScanOptions
 import com.lumvane.android.R
 import com.lumvane.android.config.model.typeName
 import com.lumvane.android.data.GroupEntity
@@ -311,7 +310,7 @@ fun ProfilesScreen(
                     })
                     DropdownMenuItem(text = { Text(stringResource(R.string.add_scan_qr)) }, onClick = {
                         fabMenu = false
-                        scan.launch(ScanOptions().setBeepEnabled(false).setOrientationLocked(false).setPrompt(context.getString(R.string.add_scan_prompt)))
+                        scan.launch(QrImages.scanOptions(context.getString(R.string.add_scan_prompt)))
                     })
                     DropdownMenuItem(text = { Text(stringResource(R.string.add_manual)) }, onClick = { fabMenu = false; typePicker = true })
                     DropdownMenuItem(text = { Text(stringResource(R.string.add_from_file)) }, onClick = {
