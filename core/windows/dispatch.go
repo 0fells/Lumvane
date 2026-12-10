@@ -17,10 +17,7 @@ import (
 var globalServer = &server{}
 
 func runDispatch(conn net.Conn) {
-	defer func() {
-		conn.Close()
-		log.Fatal("IPC connection dropped, exiting")
-	}()
+	defer conn.Close()
 
 	var writeMu sync.Mutex
 

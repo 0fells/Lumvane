@@ -31,10 +31,11 @@ class ConnectionsTest {
         val acc = AppTrafficAccumulator()
         acc.add(ConnectionsSnapshot(active = listOf(conn("a", 100, 1000), conn("b", 5, 5, listOf("com.example.other")))))
         acc.add(ConnectionsSnapshot(active = listOf(conn("a", 150, 1500)), closed = listOf(conn("b", 7, 9, listOf("com.example.other")))))
-        val out = acc.drain()
+        val out = acc.snapshotPending()
         assertEquals(150L to 1500L, out["com.example.app"])
         assertEquals(7L to 9L, out["com.example.other"])
-        assertTrue(acc.drain().isEmpty(), "drain empties the pending counts")
+        acc.acknowledge(out)
+        assertTrue(acc.snapshotPending().isEmpty(), "acknowledging a full batch clears the pending counts")
     }
 
     @Test
@@ -43,18 +44,30 @@ class ConnectionsTest {
         val c = conn("a", 10, 10)
         acc.add(ConnectionsSnapshot(active = listOf(c), closed = listOf(c)))
         acc.add(ConnectionsSnapshot(closed = listOf(c)))
-        assertEquals(10L to 10L, acc.drain()["com.example.app"])
+        assertEquals(10L to 10L, acc.snapshotPending()["com.example.app"])
     }
 
     @Test
     fun forgottenConnectionsAndUnknownOwners() {
         val acc = AppTrafficAccumulator()
         acc.add(ConnectionsSnapshot(active = listOf(conn("a", 10, 10), conn("u", 50, 50, emptyList(), -1))))
-        acc.drain()
+        acc.acknowledge(acc.snapshotPending())
         acc.add(ConnectionsSnapshot())
         acc.add(ConnectionsSnapshot(active = listOf(conn("a", 4, 4))))
-        val out = acc.drain()
+        val out = acc.snapshotPending()
         assertEquals(4L to 4L, out["com.example.app"])
         assertEquals(1, out.size, "unknown owners are not recorded")
+    }
+
+    @Test
+    fun pendingBytesSurviveFailedWritesAndAcknowledgingKeepsNewTraffic() {
+        val acc = AppTrafficAccumulator()
+        acc.add(ConnectionsSnapshot(active = listOf(conn("a", 10, 20))))
+        val failedBatch = acc.snapshotPending()
+        assertEquals(failedBatch, acc.snapshotPending())
+        acc.resetConnections()
+        acc.add(ConnectionsSnapshot(active = listOf(conn("a", 3, 5))))
+        acc.acknowledge(failedBatch)
+        assertEquals(3L to 5L, acc.snapshotPending()["com.example.app"])
     }
 }

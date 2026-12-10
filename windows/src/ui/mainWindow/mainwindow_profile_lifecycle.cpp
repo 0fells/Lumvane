@@ -39,22 +39,40 @@ void MainWindow::setup_rpc(QLocalSocket *socket) {
 }
 
 bool MainWindow::set_system_dns(bool set, bool save_set) {
-    if (set && !Configs::dataManager->settingsRepo->enable_dns_server) {
+    auto &settings = *Configs::dataManager->settingsRepo;
+    if (set && !settings.enable_dns_server) {
         MW_show_log(tr("You need to enable hijack DNS server first"));
         if (MW_notify) MW_notify(tr("System DNS"), tr("Enable the DNS server first: Routing Settings → Hijack → Enable."));
         return false;
     }
-    if (set && !get_elevated_permissions(ExitReason::RestartWithDns)) {
+    if (set && save_set && !get_elevated_permissions(ExitReason::RestartWithDns)) {
         return false;
+    }
+    if ((set && running == nullptr) || (!set && !m_systemDnsApplied)) {
+        if (save_set) settings.system_dns_set = set;
+        return true;
     }
     bool rpcOK;
     const QString res = defaultClient->SetSystemDNS(&rpcOK, !set);
     if (!rpcOK) {
-        MW_show_log(tr("Failed to set system dns: ") + res);
-        if (MW_notify) MW_notify(tr("System DNS"), tr("Failed to set system DNS: %1").arg(res));
+        auto details = res;
+        if (res == "System DNS is in use by another Lumvane instance") {
+            details = tr("System DNS is in use by another Lumvane instance");
+        } else if (res == "System DNS requires a running profile with DNS hijack on port 53") {
+            details = tr("System DNS requires a running profile with DNS hijack on port 53");
+        } else if (res == "Administrator privileges are required to manage system DNS") {
+            details = tr("Administrator privileges are required to manage system DNS");
+        } else if (res == "System DNS manager is closing") {
+            details = tr("System DNS manager is closing");
+        } else if (res == "This Windows version does not support safe system DNS updates") {
+            details = tr("This Windows version does not support safe system DNS updates");
+        }
+        MW_show_log(tr("Failed to set system dns: ") + details);
+        if (MW_notify) MW_notify(tr("System DNS"), tr("Failed to set system DNS: %1").arg(details));
         return false;
     }
-    if (save_set) Configs::dataManager->settingsRepo->system_dns_set = set;
+    m_systemDnsApplied = set;
+    if (save_set) settings.system_dns_set = set;
     return true;
 }
 
@@ -311,6 +329,11 @@ void MainWindow::profile_start(int _id) {
         if (Configs::dataManager->settingsRepo->spmode_system_proxy) set_system_proxy(true);
 
         runOnUiThread([=, this] {
+            const auto &settings = *Configs::dataManager->settingsRepo;
+            if (running == ent && !m_profileDisconnecting && !settings.prepare_exit &&
+                settings.system_dns_set && settings.enable_dns_server) {
+                set_system_dns(true, false);
+            }
             refresh_status();
             refresh_proxy_list({ent->id});
             refresh_auto_selector_view();
@@ -475,6 +498,7 @@ void MainWindow::profile_stop(bool crash, bool block, bool manual) {
             if (restartMsgbox != nullptr) restartMsgbox->deleteLater();
 
             m_profileDisconnecting = false;
+            if (stopped) m_systemDnsApplied = false;
             refresh_status();
             refresh_proxy_list({id});
 

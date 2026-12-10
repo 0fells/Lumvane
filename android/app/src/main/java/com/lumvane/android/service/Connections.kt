@@ -61,14 +61,19 @@ class AppTrafficAccumulator {
         counted.keys.retainAll(present)
     }
 
-    fun drain(): Map<String, Pair<Long, Long>> {
-        val out = pending.mapValues { (_, v) -> v[0] to v[1] }
-        pending.clear()
-        return out
+    fun snapshotPending(): Map<String, Pair<Long, Long>> =
+        pending.mapValues { (_, v) -> v[0] to v[1] }
+
+    fun acknowledge(written: Map<String, Pair<Long, Long>>) {
+        for ((owner, bytes) in written) {
+            val current = pending.getValue(owner)
+            current[0] -= bytes.first
+            current[1] -= bytes.second
+            if (current[0] == 0L && current[1] == 0L) pending.remove(owner)
+        }
     }
 
-    fun reset() {
+    fun resetConnections() {
         counted.clear()
-        pending.clear()
     }
 }

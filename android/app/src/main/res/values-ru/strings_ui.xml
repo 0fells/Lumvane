@@ -447,6 +447,10 @@
     <string name="stats_col_name">Название</string>
     <string name="stats_col_up">Отд.</string>
     <string name="stats_empty">За этот период данных нет</string>
+    <string name="stats_loading">Загрузка статистики…</string>
+    <string name="stats_load_failed">Не удалось загрузить статистику</string>
+    <string name="stats_load_failed_hint">Попробуйте снова загрузить данные за этот период.</string>
+    <string name="stats_retry">Повторить</string>
     <string name="stats_total_down">Загрузка: %1$s</string>
     <string name="stats_total_up">Отдача: %1$s</string>
     <string name="theme_dark">Тёмная</string>

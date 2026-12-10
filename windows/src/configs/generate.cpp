@@ -1745,6 +1745,12 @@ namespace Configs {
             const int defOut = routeChain->defaultOutboundID;
 
             QJsonArray routeRules;
+            if (settings.enable_dns_server && !ctx.forTest) {
+                routeRules.append(QJsonObject{
+                    {"inbound", tags::dnsServerIn},
+                    {"action", "hijack-dns"},
+                });
+            }
             for (const auto& r : bridgeRules) routeRules.append(r);
             if (!extraCoreDirect.isEmpty()) routeRules.append(extraCoreDirect);
             auto appendIfSet = [&routeRules](const QJsonObject& r) { if (!r.isEmpty()) routeRules.append(r); };

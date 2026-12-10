@@ -10,6 +10,7 @@ import android.app.Application
 import android.content.pm.PackageManager
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
@@ -19,6 +20,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -39,30 +41,35 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.lumvane.android.R
-import com.lumvane.android.data.TrafficSeriesPoint
 import com.lumvane.android.service.formatBytes
 import com.lumvane.android.ui.AppGraph
 import com.lumvane.android.ui.components.EmptyState
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
-import java.util.TimeZone
 
-data class UsageRow(val id: String, val name: String, val up: Long, val down: Long)
+data class UsageRow(val id: String, val name: String, val up: Long, val down: Long, val detail: String? = null)
 
-enum class StatsPeriod(val seconds: Long, val bucketSecs: Long, val label: Int) {
-    DAY(86_400L, 3_600L, R.string.stats_24h),
-    WEEK(7 * 86_400L, 86_400L, R.string.stats_7d),
-    MONTH(30 * 86_400L, 86_400L, R.string.stats_30d),
+enum class StatsPeriod(val seconds: Long, val label: Int) {
+    DAY(86_400L, R.string.stats_24h),
+    WEEK(7 * 86_400L, R.string.stats_7d),
+    MONTH(30 * 86_400L, R.string.stats_30d),
+}
+
+sealed interface StatsContent {
+    data object Loading : StatsContent
+    data object Failed : StatsContent
+    data class Ready(val rows: List<UsageRow>) : StatsContent
 }
 
 data class StatsState(
     val period: StatsPeriod = StatsPeriod.DAY,
     val byApps: Boolean = false,
-    val rows: List<UsageRow> = emptyList(),
-    val series: List<TrafficSeriesPoint> = emptyList(),
+    val content: StatsContent = StatsContent.Loading,
 )
 
 class StatsViewModel(private val app: Application) : AndroidViewModel(app) {
@@ -73,39 +80,68 @@ class StatsViewModel(private val app: Application) : AndroidViewModel(app) {
 
     init { refresh() }
 
-    fun setPeriod(p: StatsPeriod) { _state.value = _state.value.copy(period = p); refresh() }
-    fun setByApps(v: Boolean) { _state.value = _state.value.copy(byApps = v); refresh() }
+    fun setPeriod(p: StatsPeriod) = refresh(_state.value.copy(period = p))
+    fun setByApps(v: Boolean) = refresh(_state.value.copy(byApps = v))
+    fun retry() = refresh(_state.value)
 
-    fun refresh() {
+    private fun refresh(selection: StatsState = _state.value) {
         refreshJob?.cancel()
-        val s = _state.value
+        val loading = selection.copy(content = StatsContent.Loading)
+        _state.value = loading
         refreshJob = viewModelScope.launch {
             val to = System.currentTimeMillis() / 1000
-            val from = to - s.period.seconds
-            val offset = TimeZone.getDefault().getOffset(System.currentTimeMillis()) / 1000L
-            val rows: List<UsageRow>
-            val series: List<TrafficSeriesPoint>
-            if (s.byApps) {
-                val names = repos.traffic.allAppMeta().associate { it.processName to it.processName }
-                rows = repos.traffic.appUsage(from, to).map {
-                    UsageRow("app:${it.processName}", appLabel(it.processName, names), it.up, it.down)
+            val from = to - selection.period.seconds
+            val content = try {
+                val rows = if (selection.byApps) {
+                    repos.traffic.appUsage(from, to).map {
+                        UsageRow("app:${it.processName}", appLabel(it.processName), it.up, it.down)
+                    }
+                } else {
+                    profileUsage(from, to)
                 }
-                series = repos.traffic.appSeries(from, to, s.period.bucketSecs, offset)
-            } else {
-                val names = repos.traffic.allConfigMeta().associate { it.profileId to it.name }
-                rows = repos.traffic.configUsage(from, to).map {
-                    UsageRow("profile:${it.profileId}", names[it.profileId] ?: "#${it.profileId}", it.up, it.down)
-                }
-                series = repos.traffic.configSeries(from, to, s.period.bucketSecs, offset)
+                StatsContent.Ready(rows.sortedByDescending { it.up + it.down })
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                StatsContent.Failed
             }
-            _state.value = s.copy(rows = rows.sortedByDescending { it.up + it.down }, series = series)
+            ensureActive()
+            _state.value = loading.copy(content = content)
         }
     }
 
-    private fun appLabel(process: String, known: Map<String, String>): String {
+    private suspend fun profileUsage(from: Long, to: Long): List<UsageRow> {
+        val metadata = repos.traffic.allConfigMeta().associateBy { it.profileId }
+        val rows = repos.traffic.configUsage(from, to).map { usage ->
+            val meta = metadata[usage.profileId]
+            val name = meta?.name?.takeIf { it.isNotBlank() } ?: "#${usage.profileId}"
+            val detail = listOfNotNull(meta?.groupName, meta?.serverAddress)
+                .filter { it.isNotBlank() }
+                .joinToString(" · ")
+                .ifEmpty { null }
+            UsageRow(usage.profileId.toString(), name, usage.up, usage.down, detail)
+        }
+        val names = rows.groupingBy { it.name }.eachCount()
+        val labels = rows.groupingBy { it.name to it.detail }.eachCount()
+        return rows.map { row ->
+            when {
+                names.getValue(row.name) == 1 -> row.copy(detail = null)
+                row.detail == null -> row.copy(detail = "#${row.id}")
+                labels.getValue(row.name to row.detail) > 1 -> row.copy(detail = "${row.detail} · #${row.id}")
+                else -> row
+            }
+        }
+    }
+
+    private fun appLabel(process: String): String {
         val pm = app.packageManager
-        return runCatching { pm.getApplicationLabel(pm.getApplicationInfo(process, 0)).toString() }
-            .getOrElse { if (it is PackageManager.NameNotFoundException) known[process] ?: process else process }
+        return try {
+            pm.getApplicationLabel(pm.getApplicationInfo(process, 0)).toString()
+        } catch (_: PackageManager.NameNotFoundException) {
+            process
+        } catch (_: RuntimeException) {
+            process
+        }
     }
 }
 
@@ -122,26 +158,40 @@ fun StatsPanel(vm: StatsViewModel = viewModel()) {
             FilterChip(selected = !s.byApps, onClick = { vm.setByApps(false) }, label = { Text(stringResource(R.string.stats_by_configs), maxLines = 1, softWrap = false) })
             FilterChip(selected = s.byApps, onClick = { vm.setByApps(true) }, label = { Text(stringResource(R.string.stats_by_apps), maxLines = 1, softWrap = false) })
         }
-        if (s.rows.isEmpty()) {
-            EmptyState(
-                text = stringResource(R.string.stats_empty_hint),
-                icon = Icons.Filled.BarChart,
-                title = stringResource(R.string.stats_empty),
-            )
-        } else {
-            val totalUp = s.rows.sumOf { it.up }
-            val totalDown = s.rows.sumOf { it.down }
-            val total = (totalUp + totalDown).coerceAtLeast(1L)
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                TotalCard(stringResource(R.string.stats_col_up), formatBytes(totalUp), MaterialTheme.colorScheme.tertiary, Modifier.weight(1f))
-                TotalCard(stringResource(R.string.stats_col_down), formatBytes(totalDown), MaterialTheme.colorScheme.primary, Modifier.weight(1f))
+        when (val content = s.content) {
+            StatsContent.Loading -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    CircularProgressIndicator()
+                    Text(stringResource(R.string.stats_loading))
+                }
             }
-            Text(
-                stringResource(R.string.stats_share), style = MaterialTheme.typography.labelMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            StatsContent.Failed -> EmptyState(
+                title = stringResource(R.string.stats_load_failed),
+                text = stringResource(R.string.stats_load_failed_hint),
+                actionLabel = stringResource(R.string.stats_retry),
+                onAction = vm::retry,
             )
-            LazyColumn(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                items(s.rows, key = { it.id }) { r -> UsageBar(r, total) }
+            is StatsContent.Ready -> if (content.rows.isEmpty()) {
+                EmptyState(
+                    text = stringResource(R.string.stats_empty_hint),
+                    icon = Icons.Filled.BarChart,
+                    title = stringResource(R.string.stats_empty),
+                )
+            } else {
+                val totalUp = content.rows.sumOf { it.up }
+                val totalDown = content.rows.sumOf { it.down }
+                val total = (totalUp + totalDown).coerceAtLeast(1L)
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    TotalCard(stringResource(R.string.stats_col_up), formatBytes(totalUp), MaterialTheme.colorScheme.tertiary, Modifier.weight(1f))
+                    TotalCard(stringResource(R.string.stats_col_down), formatBytes(totalDown), MaterialTheme.colorScheme.primary, Modifier.weight(1f))
+                }
+                Text(
+                    stringResource(R.string.stats_share), style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                LazyColumn(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    items(content.rows, key = { it.id }) { r -> UsageBar(r, total) }
+                }
             }
         }
     }
@@ -167,6 +217,12 @@ private fun UsageBar(r: UsageRow, total: Long) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Text(r.name, Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodyMedium)
             Text("${(share * 100).roundToInt()}%", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        r.detail?.let { detail ->
+            Text(
+                detail, maxLines = 2, overflow = TextOverflow.Ellipsis,
+                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
         }
         Canvas(Modifier.fillMaxWidth().height(8.dp)) {
             val radius = CornerRadius(size.height / 2)

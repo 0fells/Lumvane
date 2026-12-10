@@ -81,25 +81,6 @@ func RunCore() {
 
 	parentcheck.CheckParentProcess()
 
-	go func() {
-		parent, err := os.FindProcess(parentcheck.ParentPID)
-		if err != nil {
-			log.Fatalln("find parent:", err)
-		}
-		if runtime.GOOS == "windows" {
-			state, err := parent.Wait()
-			log.Fatalln("parent exited:", state, err)
-		} else {
-			for {
-				time.Sleep(time.Second * 10)
-				err = parent.Signal(syscall.Signal(0))
-				if err != nil {
-					log.Fatalln("parent exited:", err)
-				}
-			}
-		}
-	}()
-
 	boxmain.DisableColor()
 
 	var conn net.Conn
@@ -119,8 +100,37 @@ func RunCore() {
 	if err := boxdns.Start(); err != nil {
 		log.Fatalf("initialize interface monitor: %v", err)
 	}
+	watchXrayEgressInterface()
+	defer func() {
+		if err := boxdns.Shutdown(); err != nil {
+			log.Printf("restore system DNS at shutdown: %v", err)
+		}
+	}()
+	go watchParent(conn)
 	fmt.Println("Core Has Successfully Connected to Lumvane!")
 	runDispatch(conn)
+	log.Println("IPC connection dropped, exiting")
+}
+
+func watchParent(conn net.Conn) {
+	defer conn.Close()
+	parent, err := os.FindProcess(parentcheck.ParentPID)
+	if err != nil {
+		log.Println("find parent:", err)
+		return
+	}
+	if runtime.GOOS == "windows" {
+		state, err := parent.Wait()
+		log.Println("parent exited:", state, err)
+		return
+	}
+	for {
+		time.Sleep(10 * time.Second)
+		if err := parent.Signal(syscall.Signal(0)); err != nil {
+			log.Println("parent exited:", err)
+			return
+		}
+	}
 }
 
 func main() {
@@ -137,5 +147,5 @@ func main() {
 	go watchMemory()
 
 	RunCore()
-	return
+	os.Exit(1)
 }

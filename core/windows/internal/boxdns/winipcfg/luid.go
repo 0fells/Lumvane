@@ -275,7 +275,8 @@ func (luid LUID) FlushRoutes(family AddressFamily) error {
 }
 
 func (luid LUID) DNS() ([]netip.Addr, error) {
-	addresses, err := GetAdaptersAddresses(windows.AF_UNSPEC, GAAFlagDefault)
+	flags := GAAFlagIncludeAllInterfaces | GAAFlagSkipUnicast | GAAFlagSkipAnycast | GAAFlagSkipMulticast
+	addresses, err := GetAdaptersAddresses(windows.AF_UNSPEC, flags)
 	if err != nil {
 		return nil, err
 	}
@@ -297,6 +298,14 @@ func (luid LUID) DNS() ([]netip.Addr, error) {
 }
 
 func (luid LUID) SetDNS(family AddressFamily, servers []netip.Addr, domains []string) error {
+	return luid.setDNS(family, servers, domains, true)
+}
+
+func (luid LUID) SetDNSAtomic(family AddressFamily, servers []netip.Addr) error {
+	return luid.setDNS(family, servers, nil, false)
+}
+
+func (luid LUID) setDNS(family AddressFamily, servers []netip.Addr, domains []string, allowLegacy bool) error {
 	if family != windows.AF_INET && family != windows.AF_INET6 {
 		return windows.ERROR_PROTOCOL_UNREACHABLE
 	}
@@ -311,31 +320,36 @@ func (luid LUID) SetDNS(family AddressFamily, servers []netip.Addr, domains []st
 	if err != nil {
 		return err
 	}
-	domains16, err := windows.UTF16PtrFromString(strings.Join(domains, ","))
-	if err != nil {
-		return err
-	}
 	guid, err := luid.GUID()
 	if err != nil {
 		return err
 	}
 	dnsInterfaceSettings := &DnsInterfaceSettings{
 		Version:    DnsInterfaceSettingsVersion1,
-		Flags:      DnsInterfaceSettingsFlagNameserver | DnsInterfaceSettingsFlagSearchList,
+		Flags:      DnsInterfaceSettingsFlagNameserver,
 		NameServer: servers16,
-		SearchList: domains16,
+	}
+	if domains != nil {
+		domains16, err := windows.UTF16PtrFromString(strings.Join(domains, ","))
+		if err != nil {
+			return err
+		}
+		dnsInterfaceSettings.Flags |= DnsInterfaceSettingsFlagSearchList
+		dnsInterfaceSettings.SearchList = domains16
 	}
 	if family == windows.AF_INET6 {
 		dnsInterfaceSettings.Flags |= DnsInterfaceSettingsFlagIPv6
 	}
-
 	err = SetInterfaceDnsSettings(*guid, dnsInterfaceSettings)
-	if err == nil || !errors.Is(err, windows.ERROR_PROC_NOT_FOUND) {
+	if err == nil || !allowLegacy || !errors.Is(err, windows.ERROR_PROC_NOT_FOUND) {
 		return err
 	}
 
+	if servers == nil && domains == nil {
+		return luid.fallbackSetDNSAuto(family)
+	}
 	err = luid.fallbackSetDNSForFamily(family, servers)
-	if err != nil {
+	if err != nil || domains == nil {
 		return err
 	}
 	if len(domains) > 0 {
@@ -346,7 +360,7 @@ func (luid LUID) SetDNS(family AddressFamily, servers []netip.Addr, domains []st
 }
 
 func (luid LUID) FlushDNS(family AddressFamily) error {
-	return luid.SetDNS(family, nil, nil)
+	return luid.SetDNS(family, nil, []string{})
 }
 
 func (luid LUID) DisableDNSRegistration() error {

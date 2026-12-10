@@ -4809,6 +4809,30 @@ Lumvane перезапустится от имени администратор�
         <translation>Не удалось установить системный DNS: %1</translation>
     </message>
     <message>
+        <source>System DNS is in use by another Lumvane instance</source>
+        <translation>Системный DNS уже используется другим экземпляром Lumvane</translation>
+    </message>
+    <message>
+        <source>System DNS requires a running profile with DNS hijack on port 53</source>
+        <translation>Для системного DNS нужен запущенный профиль с перехватом DNS на порту 53</translation>
+    </message>
+    <message>
+        <source>Administrator privileges are required to manage system DNS</source>
+        <translation>Для управления системным DNS нужны права администратора</translation>
+    </message>
+    <message>
+        <source>System DNS manager is closing</source>
+        <translation>Системный DNS завершает работу</translation>
+    </message>
+    <message>
+        <source>This Windows version does not support safe system DNS updates</source>
+        <translation>Эта версия Windows не поддерживает безопасное изменение системного DNS</translation>
+    </message>
+    <message>
+        <source>Uses the running profile's DNS listener on port 53 and restores the previous DNS when it stops.</source>
+        <translation>Использует DNS запущенного профиля на порту 53 и восстанавливает прежний DNS после его остановки.</translation>
+    </message>
+    <message>
         <source>Failed to start profile</source>
         <translation>Не удалось запустить профиль</translation>
     </message>

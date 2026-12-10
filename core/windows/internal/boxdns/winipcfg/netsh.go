@@ -82,6 +82,18 @@ func (luid LUID) fallbackSetDNSForFamily(family AddressFamily, dnses []netip.Add
 	return runNetsh(cmds)
 }
 
+func (luid LUID) fallbackSetDNSAuto(family AddressFamily) error {
+	ipif, err := luid.IPInterface(family)
+	if err != nil {
+		return err
+	}
+	ipVersion := "ipv4"
+	if family == windows.AF_INET6 {
+		ipVersion = "ipv6"
+	}
+	return runNetsh([]string{fmt.Sprintf("interface %s set dnsservers name=%d source=dhcp", ipVersion, ipif.InterfaceIndex)})
+}
+
 func (luid LUID) fallbackSetDNSDomain(domain string) error {
 	guid, err := luid.GUID()
 	if err != nil {

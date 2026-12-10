@@ -6,23 +6,28 @@ import android.content.pm.ServiceInfo
 import android.net.Network
 import android.net.VpnService
 import android.os.Build
+import android.util.Log
 import androidx.core.app.ServiceCompat
 import com.lumvane.android.R
 import com.lumvane.android.ui.AppGraph
 import com.lumvane.android.ui.UiWiring
 import com.lumvane.lumcore.StartOptions
 import com.lumvane.lumcore.Lumcore
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
@@ -37,8 +42,9 @@ class LumVpnService : VpnService() {
     private var statsJob: Job? = null
     private var platform: BoxPlatform? = null
     private val recordLock = Mutex()
-    private var recordedUp = 0L
-    private var recordedDown = 0L
+    private var observedUp = 0L
+    private var observedDown = 0L
+    private val pendingProfiles = mutableMapOf<Long, Pair<Long, Long>>()
     private val appTraffic = AppTrafficAccumulator()
     private var connectionsPolledAt = 0L
     private var statsProfileId = -1L
@@ -93,6 +99,7 @@ class LumVpnService : VpnService() {
         if (!fresh) rebuildLast()
         if (!canStart(request)) return@withLock
         val saved = VpnPrefs(this).loadLast()
+        stopStats()
         recordTraffic()
         stopCore()
         if (saved == null) {
@@ -124,11 +131,15 @@ class LumVpnService : VpnService() {
                 return@withLock
             }
             VpnController.setTraffic(TrafficStats())
-            recordedUp = 0
-            recordedDown = 0
-            appTraffic.reset()
-            connectionsPolledAt = 0
-            statsProfileId = prefs.profileId
+            recordLock.withLock {
+                observedUp = 0
+                observedDown = 0
+                synchronized(appTraffic) {
+                    appTraffic.resetConnections()
+                    connectionsPolledAt = 0
+                }
+                statsProfileId = prefs.profileId
+            }
             VpnController.setAutoRunning(hasUrlTestGroup(config))
             VpnController.setState(VpnState.Started)
             startStats()
@@ -149,11 +160,17 @@ class LumVpnService : VpnService() {
 
     private suspend fun shutdown(request: Long, startId: Int): Unit = lifecycle.withLock {
         if (!vpnRequests.isCurrent(request)) return@withLock
+        stopStats()
         recordTraffic()
         if (VpnController.state.value !is VpnState.Error) VpnController.setState(VpnState.Stopping)
         stopCore()
         if (VpnController.state.value !is VpnState.Error) VpnController.setState(VpnState.Stopped)
         if (vpnRequests.isCurrent(request)) finish(startId)
+    }
+
+    private suspend fun stopStats() {
+        statsJob?.cancelAndJoin()
+        statsJob = null
     }
 
     private fun stopCore() {
@@ -231,35 +248,58 @@ class LumVpnService : VpnService() {
         ConnectionsParser.parse(raw)?.let { appTraffic.add(it) }
     }
 
-    private suspend fun recordTraffic() = recordLock.withLock {
+    private suspend fun recordTraffic(): Unit = recordLock.withLock {
         if (VpnController.state.value !is VpnState.Started) return@withLock
         pollConnections()
-        val apps = synchronized(appTraffic) { appTraffic.drain() }
-        if (apps.isNotEmpty()) runCatching {
-            val traffic = AppGraph.repos(this).traffic
-            for ((owner, bytes) in apps) {
-                traffic.touchAppMeta(owner, "")
-                traffic.addAppTraffic(owner, bytes.first, bytes.second)
+        collectProfileTraffic()
+        val apps = synchronized(appTraffic) { appTraffic.snapshotPending() }
+        if (apps.isEmpty() && pendingProfiles.isEmpty()) return@withLock
+        val repos = AppGraph.repos(this)
+        try {
+            withContext(NonCancellable) {
+                val at = System.currentTimeMillis() / 1000
+                repos.transaction {
+                    for ((owner, bytes) in apps) {
+                        repos.traffic.touchAppMeta(owner, "", at)
+                        repos.traffic.addAppTraffic(owner, bytes.first, bytes.second, at)
+                    }
+                    for ((id, bytes) in pendingProfiles) {
+                        repos.profiles.get(id)?.let { profile ->
+                            val groupName = repos.groups.get(profile.groupId)?.name.orEmpty()
+                            repos.traffic.touchConfigMeta(profile, groupName, at)
+                        }
+                        repos.traffic.addConfigTraffic(id, bytes.first, bytes.second, at)
+                    }
+                }
+                synchronized(appTraffic) { appTraffic.acknowledge(apps) }
+                pendingProfiles.clear()
             }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Log.w("LumVpnService", "Could not record traffic: ${e.javaClass.simpleName}")
+            return@withLock
         }
-        val id = statsProfileId
-        if (id < 0) return@withLock
-        val up = runCatching { Lumcore.totalUp() }.getOrDefault(0)
-        val down = runCatching { Lumcore.totalDown() }.getOrDefault(0)
-        val dUp = up - recordedUp
-        val dDown = down - recordedDown
-        if (dUp < 0 || dDown < 0) { recordedUp = up; recordedDown = down; return@withLock }
-        if (dUp == 0L && dDown == 0L) return@withLock
-        recordedUp = up
-        recordedDown = down
-        runCatching {
-            val repos = AppGraph.repos(this)
-            repos.profiles.get(id)?.let { p ->
-                repos.traffic.touchConfigMeta(p, repos.groups.get(p.groupId)?.name.orEmpty())
-            }
-            repos.traffic.addConfigTraffic(id, dUp, dDown)
+        try {
             repos.traffic.maintain(repos.settings.get().trafficStatsRetentionDays)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Log.w("LumVpnService", "Could not roll up traffic: ${e.javaClass.simpleName}")
         }
+    }
+
+    private fun collectProfileTraffic() {
+        val id = statsProfileId
+        if (id < 0) return
+        val (up, down) = runCatching { Lumcore.totalUp() to Lumcore.totalDown() }.getOrNull() ?: return
+        val deltaUp = (up - observedUp).coerceAtLeast(0)
+        val deltaDown = (down - observedDown).coerceAtLeast(0)
+        observedUp = up
+        observedDown = down
+        if (deltaUp == 0L && deltaDown == 0L) return
+        val (pendingUp, pendingDown) = pendingProfiles[id] ?: (0L to 0L)
+        pendingProfiles[id] = (pendingUp + deltaUp) to (pendingDown + deltaDown)
     }
 
     private fun startStats() {

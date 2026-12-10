@@ -464,6 +464,10 @@
     <string name="stats_col_name">Name</string>
     <string name="stats_col_up">Up</string>
     <string name="stats_empty">No data for this period</string>
+    <string name="stats_loading">Loading statistics…</string>
+    <string name="stats_load_failed">Could not load statistics</string>
+    <string name="stats_load_failed_hint">Try loading this period again.</string>
+    <string name="stats_retry">Retry</string>
     <string name="stats_total_down">Down: %1$s</string>
     <string name="stats_total_up">Up: %1$s</string>
     <string name="theme_dark">Dark</string>

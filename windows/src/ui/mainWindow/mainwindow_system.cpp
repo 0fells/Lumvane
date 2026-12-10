@@ -108,7 +108,7 @@ void MainWindow::prepare_exit()
     Configs::dataManager->settingsRepo->prepare_exit = true;
     LOG_INFO("prepare_exit started, tearing down proxy/tun/core");
     if (Configs::dataManager->settingsRepo->spmode_system_proxy) set_system_proxy(false);
-    if (Configs::dataManager->settingsRepo->system_dns_set) set_system_dns(false, false);
+    if (m_systemDnsApplied) set_system_dns(false, false);
     RegisterHiddenMenuShortcuts(true);
     RegisterHotkey(true);
     on_commitDataRequest();

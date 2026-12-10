@@ -176,22 +176,36 @@ interface RouteDao {
 @Dao
 interface TrafficDao {
     @Query(
-        "INSERT INTO config_traffic (tier, bucketStart, profileId, up, down) VALUES (:tier, :bucket, :profileId, :up, :down) " +
-            "ON CONFLICT(tier, bucketStart, profileId) DO UPDATE SET up = up + excluded.up, down = down + excluded.down",
+        """
+        INSERT OR REPLACE INTO config_traffic (tier, bucketStart, profileId, up, down)
+        SELECT :tier, :bucket, :profileId, :up + COALESCE(previous.up, 0), :down + COALESCE(previous.down, 0)
+        FROM (SELECT 1) LEFT JOIN config_traffic AS previous
+            ON previous.tier = :tier AND previous.bucketStart = :bucket AND previous.profileId = :profileId
+        """,
     )
     suspend fun addConfigTraffic(tier: Int, bucket: Long, profileId: Long, up: Long, down: Long)
 
     @Query(
-        "INSERT INTO app_traffic (tier, bucketStart, processName, up, down) VALUES (:tier, :bucket, :processName, :up, :down) " +
-            "ON CONFLICT(tier, bucketStart, processName) DO UPDATE SET up = up + excluded.up, down = down + excluded.down",
+        """
+        INSERT OR REPLACE INTO app_traffic (tier, bucketStart, processName, up, down)
+        SELECT :tier, :bucket, :processName, :up + COALESCE(previous.up, 0), :down + COALESCE(previous.down, 0)
+        FROM (SELECT 1) LEFT JOIN app_traffic AS previous
+            ON previous.tier = :tier AND previous.bucketStart = :bucket AND previous.processName = :processName
+        """,
     )
     suspend fun addAppTraffic(tier: Int, bucket: Long, processName: String, up: Long, down: Long)
 
     @Query(
-        "INSERT INTO config_traffic (tier, bucketStart, profileId, up, down) " +
-            "SELECT 1, (bucketStart / 3600) * 3600, profileId, SUM(up), SUM(down) FROM config_traffic " +
-            "WHERE tier = 0 AND bucketStart < :olderThan GROUP BY 2, 3 " +
-            "ON CONFLICT(tier, bucketStart, profileId) DO UPDATE SET up = up + excluded.up, down = down + excluded.down",
+        """
+        INSERT OR REPLACE INTO config_traffic (tier, bucketStart, profileId, up, down)
+        SELECT 1, rolled.bucketStart, rolled.profileId, rolled.up + COALESCE(previous.up, 0),
+            rolled.down + COALESCE(previous.down, 0)
+        FROM (
+            SELECT (bucketStart / 3600) * 3600 AS bucketStart, profileId, SUM(up) AS up, SUM(down) AS down
+            FROM config_traffic WHERE tier = 0 AND bucketStart < :olderThan GROUP BY 1, 2
+        ) AS rolled LEFT JOIN config_traffic AS previous
+            ON previous.tier = 1 AND previous.bucketStart = rolled.bucketStart AND previous.profileId = rolled.profileId
+        """,
     )
     suspend fun rollupConfig(olderThan: Long)
 
@@ -199,10 +213,16 @@ interface TrafficDao {
     suspend fun dropMinuteConfig(olderThan: Long)
 
     @Query(
-        "INSERT INTO app_traffic (tier, bucketStart, processName, up, down) " +
-            "SELECT 1, (bucketStart / 3600) * 3600, processName, SUM(up), SUM(down) FROM app_traffic " +
-            "WHERE tier = 0 AND bucketStart < :olderThan GROUP BY 2, 3 " +
-            "ON CONFLICT(tier, bucketStart, processName) DO UPDATE SET up = up + excluded.up, down = down + excluded.down",
+        """
+        INSERT OR REPLACE INTO app_traffic (tier, bucketStart, processName, up, down)
+        SELECT 1, rolled.bucketStart, rolled.processName, rolled.up + COALESCE(previous.up, 0),
+            rolled.down + COALESCE(previous.down, 0)
+        FROM (
+            SELECT (bucketStart / 3600) * 3600 AS bucketStart, processName, SUM(up) AS up, SUM(down) AS down
+            FROM app_traffic WHERE tier = 0 AND bucketStart < :olderThan GROUP BY 1, 2
+        ) AS rolled LEFT JOIN app_traffic AS previous
+            ON previous.tier = 1 AND previous.bucketStart = rolled.bucketStart AND previous.processName = rolled.processName
+        """,
     )
     suspend fun rollupApp(olderThan: Long)
 

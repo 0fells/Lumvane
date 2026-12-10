@@ -357,12 +357,13 @@ void MainWindow::dialog_message_impl(MwMessage cmd, const QStringList &args) {
             set_spmode_vpn(true, settings->flag_restart_tun_on);
             settings->flag_restart_tun_on = false;
         }
+        settings->system_dns_set = settings->system_dns_set || settings->flag_dns_set;
+        settings->flag_dns_set = false;
+        m_systemDnsApplied = false;
+        ui->system_dns->setChecked(settings->system_dns_set);
         if (auto id = args.value(0).toInt(); id >= 0) {
             profile_start(id);
         }
-        const bool restoreDns = settings->flag_dns_set || settings->system_dns_set;
-        settings->flag_dns_set = false;
-        ui->system_dns->setChecked(restoreDns && set_system_dns(true));
         refresh_status();
         break;
     }

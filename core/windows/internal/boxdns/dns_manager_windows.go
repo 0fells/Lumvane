@@ -3,15 +3,17 @@ package boxdns
 import (
 	"LumvaneCore/internal/boxdns/winipcfg"
 	"encoding/binary"
+	"errors"
+	"log"
+	"net/netip"
+	"strings"
+
 	"github.com/gofrs/uuid/v5"
 	"github.com/sagernet/sing/common/control"
 	E "github.com/sagernet/sing/common/exceptions"
 	"github.com/sagernet/sing/common/windnsapi"
 	"golang.org/x/sys/windows"
 	"golang.org/x/sys/windows/registry"
-	"log"
-	"net/netip"
-	"strings"
 )
 
 const (
@@ -22,12 +24,38 @@ const (
 )
 
 func (d *DnsManager) HandleSystemDNS(ifc *control.Interface, flag int) {
-	if d == nil {
+	if d == nil || !d.privileged {
 		return
 	}
 	if err := d.dnsState.reconcile(ifc, nil, d.setSystemDNS, d.restoreSystemDNS); err != nil {
 		log.Println("[HandleSystemDNS]", err)
 	}
+}
+
+func markedDNSInterfaces() ([]control.Interface, error) {
+	flags := winipcfg.GAAFlagIncludeAllInterfaces | winipcfg.GAAFlagSkipUnicast |
+		winipcfg.GAAFlagSkipAnycast | winipcfg.GAAFlagSkipMulticast
+	adapters, err := winipcfg.GetAdaptersAddresses(windows.AF_INET, flags)
+	if errors.Is(err, windows.ERROR_NO_DATA) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, E.Cause(err, "find interfaces with previous system DNS")
+	}
+	var marked []control.Interface
+	for _, adapter := range adapters {
+		if adapter.IfIndex == 0 {
+			continue
+		}
+		for server := adapter.FirstDNSServerAddress; server != nil; server = server.Next {
+			addr := server.Address.IP().String()
+			if addr == dhcpMarkAddr || addr == setMarkAddr {
+				marked = append(marked, control.Interface{Index: int(adapter.IfIndex), Name: adapter.FriendlyName()})
+				break
+			}
+		}
+	}
+	return marked, nil
 }
 
 func (d *DnsManager) getInterfaceGuid(ifc control.Interface) (string, error) {
@@ -181,7 +209,10 @@ func (d *DnsManager) setSystemDNS(ifx control.Interface) error {
 		marker = dhcpMarkAddr
 	}
 	servers = append(servers, netip.MustParseAddr(marker))
-	if err = luid.SetDNS(winipcfg.AddressFamily(windows.AF_INET), servers, nil); err != nil {
+	if err = luid.SetDNSAtomic(winipcfg.AddressFamily(windows.AF_INET), servers); err != nil {
+		if errors.Is(err, windows.ERROR_PROC_NOT_FOUND) {
+			return E.New("This Windows version does not support safe system DNS updates")
+		}
 		return E.Cause(err, "set interface DNS")
 	}
 	_ = windnsapi.FlushResolverCache()
@@ -193,9 +224,19 @@ func (d *DnsManager) SetSystemDNS(ifc *control.Interface, clear bool) error {
 	if d == nil {
 		return E.New("No DNS manager, restart Lumvane")
 	}
+	if !d.privileged {
+		return E.New("Administrator privileges are required to manage system DNS")
+	}
 	if ifc == nil && d.Monitor != nil {
 		ifc = d.Monitor.DefaultInterface()
 	}
 	enabled := !clear
 	return d.dnsState.reconcile(ifc, &enabled, d.setSystemDNS, d.restoreSystemDNS)
+}
+
+func (d *DnsManager) ClearOwnedSystemDNS() error {
+	if d == nil || !d.privileged {
+		return nil
+	}
+	return d.dnsState.clearOwned(DefaultInterface(), d.restoreSystemDNS)
 }

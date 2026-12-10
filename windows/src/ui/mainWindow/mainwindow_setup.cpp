@@ -886,6 +886,8 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent), ui(new Ui::MainWi
         set_spmode_vpn(false);
     });
     connect(ui->menu_qr, &QAction::triggered, this, [=,this]() { display_qr_link(false); });
+    ui->system_dns->setChecked(Configs::dataManager->settingsRepo->system_dns_set);
+    ui->system_dns->setToolTip(tr("Uses the running profile's DNS listener on port 53 and restores the previous DNS when it stops."));
     connect(ui->system_dns, &QCheckBox::clicked, this, [=,this](bool checked) {
         if (const auto ok = set_system_dns(checked); !ok) {
             ui->system_dns->setChecked(!checked);

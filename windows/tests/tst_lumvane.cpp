@@ -565,6 +565,23 @@ private slots:
         }
         QVERIFY(hasMixed);
     }
+
+    void systemDnsHasDedicatedRouteBeforeUserRules() {
+        auto &enabled = Configs::dataManager->settingsRepo->enable_dns_server;
+        const auto restore = qScopeGuard([&enabled, previous = enabled] { enabled = previous; });
+        enabled = true;
+        auto ent = parseOne("trojan://pw@192.0.2.13:443#dns-fixture");
+        QVERIFY(ent);
+        const auto groupIds = Configs::dataManager->groupsRepo->GetAllGroupIds();
+        QVERIFY(!groupIds.isEmpty());
+        QVERIFY(Configs::dataManager->profilesRepo->AddProfile(ent, groupIds.first()));
+        const auto res = Configs::BuildSingBoxConfig(ent);
+        QVERIFY2(res->error.isEmpty(), qPrintable(res->error));
+        const auto rules = res->coreConfig["route"].toObject()["rules"].toArray();
+        QVERIFY(!rules.isEmpty());
+        const QJsonObject expected{{"inbound", "hijack-dns"}, {"action", "hijack-dns"}};
+        QCOMPARE(rules.first().toObject(), expected);
+    }
 };
 
 int main(int argc, char *argv[]) {

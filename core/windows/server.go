@@ -80,13 +80,14 @@ func setXrayFullGates(gates []*xray.Gate) {
 
 type server struct {
 	gen.UnimplementedLibcoreServiceServer
+	systemDNSListener bool
 }
 
 func To[T any](v T) *T {
 	return &v
 }
 
-func init() {
+func watchXrayEgressInterface() {
 	m := boxdns.DnsManagerInstance
 	if m == nil || m.Monitor == nil {
 		return
@@ -407,6 +408,7 @@ func (s *server) Start(ctx context.Context, in *gen.LoadConfigReq) (out *gen.Err
 		return
 	}
 	setBoxInstance(box, cancel)
+	s.systemDNSListener = hasSystemDNSListener(in.GetCoreConfig())
 
 	if runtime.GOOS == "darwin" && in.GetTunIpv4Cidr() != "" {
 		stopAllCores := func() {
@@ -461,6 +463,10 @@ func (s *server) Stop(ctx context.Context, in *gen.EmptyReq) (out *gen.ErrorResp
 	if box == nil {
 		return
 	}
+	if err = boxdns.DnsManagerInstance.ClearOwnedSystemDNS(); err != nil {
+		return
+	}
+	s.systemDNSListener = false
 
 	if needUnsetDNS {
 		needUnsetDNS = false
