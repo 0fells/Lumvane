@@ -1,4 +1,4 @@
-param([switch]$SkipGo, [switch]$SkipCpp, [switch]$Tests, [string]$Version = "1.0.4")
+param([switch]$SkipGo, [switch]$SkipCpp, [switch]$Tests, [string]$Version = "1.0.5")
 $ErrorActionPreference = 'Stop'
 $ProgressPreference = 'SilentlyContinue'
 
