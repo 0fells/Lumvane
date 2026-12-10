@@ -1,16 +1,27 @@
 #include <QApplication>
 #include <QCheckBox>
 #include <QComboBox>
+#include <QDataStream>
 #include <QDir>
 #include <QFile>
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
+#include <QLineEdit>
+#include <QLocalServer>
+#include <QLocalSocket>
 #include <QMessageBox>
+#include <QScopeGuard>
 #include <QTemporaryDir>
+#include <QTcpServer>
+#include <QTcpSocket>
 #include <QTimer>
+#include <QUuid>
 #include <QtTest>
 
+#include <future>
+
+#include "include/api/RPC.h"
 #include "include/configs/generate.h"
 #include "include/configs/sub/GroupUpdater.hpp"
 #include "include/configs/sub/SubscriptionInfo.hpp"
@@ -19,8 +30,10 @@
 #include "include/global/Configs.hpp"
 #include "include/global/UpdateChecker.hpp"
 #include "include/global/Utils.hpp"
+#include "include/sys/Process.hpp"
 #include "include/ui/profile/dialog_edit_profile.h"
 #include "include/ui/profile/edit_wireguard.h"
+#include "include/ui/setting/dialog_basic_settings.h"
 
 namespace {
     void collectMismatches(const QJsonObject &expected, const QJsonObject &actual, const QString &path, QStringList &out) {
@@ -105,6 +118,147 @@ private slots:
         QCOMPARE(ParseLatestVersion(R"({"tag_name":"v1.2.3"})"), QString("v1.2.3"));
         QVERIFY(ParseLatestVersion(R"({"name":"Lumvane"})").isEmpty());
         QVERIFY(ParseLatestVersion("not json").isEmpty());
+    }
+
+    void systemDnsShowsCoreError() {
+        QLocalServer server;
+        QVERIFY(server.listen(QUuid::createUuid().toString(QUuid::WithoutBraces)));
+        API::Client client;
+        auto socket = std::make_unique<QLocalSocket>();
+        socket->connectToServer(server.serverName());
+        QVERIFY(socket->waitForConnected(3000));
+        QVERIFY(server.hasPendingConnections() || server.waitForNewConnection(3000));
+        auto *peer = server.nextPendingConnection();
+        client.Reconnect(socket.release());
+
+        auto call = std::async(std::launch::async, [&client] {
+            bool ok = false;
+            const auto error = client.SetSystemDNS(&ok, true);
+            return std::pair{ok, error};
+        });
+        const auto closePeer = qScopeGuard([peer] { peer->abort(); });
+        const QByteArray method("SetSystemDNS");
+        QTRY_VERIFY_WITH_TIMEOUT(peer->bytesAvailable() >= 4 + 2 + method.size() + 4 + 2, 3000);
+        QDataStream request(peer->readAll());
+        request.setByteOrder(QDataStream::LittleEndian);
+        quint32 requestId = 0;
+        quint16 methodLength = 0;
+        request >> requestId >> methodLength;
+        QByteArray receivedMethod(method.size(), Qt::Uninitialized);
+        QCOMPARE(methodLength, method.size());
+        QCOMPARE(request.readRawData(receivedMethod.data(), method.size()), method.size());
+        QCOMPARE(receivedMethod, method);
+        quint32 payloadLength = 0;
+        request >> payloadLength;
+        QCOMPARE(payloadLength, 2U);
+        QByteArray payload(payloadLength, Qt::Uninitialized);
+        QCOMPARE(request.readRawData(payload.data(), payload.size()), payload.size());
+        QCOMPARE(payload.toHex(), QByteArray("0801"));
+
+        const QByteArray reason("Default interface is unavailable");
+        QByteArray frame;
+        QDataStream response(&frame, QIODevice::WriteOnly);
+        response.setByteOrder(QDataStream::LittleEndian);
+        response << requestId << quint8(1) << quint32(reason.size());
+        response.writeRawData(reason.constData(), reason.size());
+        QCOMPARE(peer->write(frame), frame.size());
+        peer->flush();
+        QTRY_VERIFY_WITH_TIMEOUT(call.wait_for(std::chrono::milliseconds(0)) == std::future_status::ready, 3000);
+
+        const auto [ok, error] = call.get();
+        QVERIFY(!ok);
+        QCOMPARE(error, QString::fromUtf8(reason));
+    }
+
+    void missingCoreReportsStartupFailureWithoutRestart() {
+        Configs_sys::CoreProcess process(QDir(dataDir.path()).filePath("missing-core.exe"), "unused", false);
+        QStringList log;
+        MW_show_log = [&log](const QString &line) { log << line; };
+        const auto restoreLog = qScopeGuard([] { MW_show_log = [](const QString &) {}; });
+        const QSignalSpy errors(&process, &QProcess::errorOccurred);
+        process.Start();
+        QTRY_COMPARE_WITH_TIMEOUT(errors.size(), 1, 2000);
+        QTest::qWait(250);
+        QCOMPARE(errors.size(), 1);
+        QCOMPARE(process.state(), QProcess::NotRunning);
+        QCOMPARE(log.size(), 1);
+        QVERIFY(log.first().startsWith("Core failed to start"));
+    }
+
+    void subscriptionKeepsProfilesAndDoesNotLogSecrets() {
+        auto &settings = *Configs::dataManager->settingsRepo;
+        const auto restoreSettings = qScopeGuard([&settings, clear = settings.sub_clear, proxy = settings.net_use_proxy] {
+            settings.sub_clear = clear;
+            settings.net_use_proxy = proxy;
+            MW_show_log = [](const QString &) {};
+        });
+        settings.sub_clear = true;
+        settings.net_use_proxy = false;
+        QStringList log;
+        MW_show_log = [&log](const QString &line) { log << line; };
+
+        QTcpServer server;
+        QVERIFY(server.listen(QHostAddress::LocalHost));
+        connect(&server, &QTcpServer::newConnection, &server, [&server] {
+            auto *socket = server.nextPendingConnection();
+            connect(socket, &QTcpSocket::readyRead, socket, [socket] {
+                if (!socket->peek(socket->bytesAvailable()).contains("\r\n\r\n")) return;
+                const bool missing = socket->readAll().startsWith("GET /missing?");
+                const QByteArray body = missing ? "dummy-response-token" : "No content today";
+                const QByteArray status = missing ? "404 Not Found" : "200 OK";
+                socket->write("HTTP/1.1 " + status + "\r\nConnection: close\r\nContent-Length: "
+                              + QByteArray::number(body.size()) + "\r\n\r\n" + body);
+                socket->disconnectFromHost();
+            });
+        });
+        const auto base = QString("http://127.0.0.1:%1").arg(server.serverPort());
+        auto group = Configs::GroupsRepo::NewGroup();
+        group->name = "Subscription fixture";
+        group->url = base + "/empty";
+        QVERIFY(Configs::dataManager->groupsRepo->AddGroup(group));
+        const auto removeGroup = qScopeGuard([id = group->id] { Configs::dataManager->groupsRepo->DeleteGroup(id); });
+        auto old = parseOne("trojan://pw@192.0.2.1:443#Old");
+        QVERIFY(old != nullptr);
+        QVERIFY(Configs::dataManager->profilesRepo->AddProfile(old, group->id));
+        const auto lastUpdate = group->sub_last_update;
+
+        Subscription::GroupUpdater updater;
+        updater.Update(group->url, group->id);
+        QVERIFY(Configs::dataManager->profilesRepo->GetProfile(old->id) != nullptr);
+        QCOMPARE(group->sub_last_update, lastUpdate);
+        QVERIFY(log.join('\n').contains("The subscription contains no supported profiles."));
+
+        updater.Update(base + "/missing?token=dummy-subscription-token", -1, true);
+        const auto messages = log.join('\n');
+        QVERIFY(messages.contains("HTTP 404"));
+        QVERIFY(!messages.contains("dummy-subscription-token"));
+        QVERIFY(!messages.contains("dummy-response-token"));
+    }
+
+    void basicSettingsKeepsNumericFieldsCompactAndUrlsWide() {
+        auto &randomPort = Configs::dataManager->settingsRepo->random_inbound_port;
+        const auto restoreSetting = qScopeGuard([&randomPort, previous = randomPort] { randomPort = previous; });
+        randomPort = true;
+        DialogBasicSettings dialog;
+        dialog.resize(780, dialog.sizeHint().height());
+        dialog.show();
+        const auto field = [&dialog](const char *name) { return dialog.findChild<QLineEdit *>(name); };
+        auto *port = field("inbound_socks_port");
+        auto *random = dialog.findChild<QCheckBox *>("random_listen_port");
+        auto *downloadUrl = field("simple_down_url");
+        auto *latencyUrl = field("test_latency_url");
+        QVERIFY(port && random && downloadUrl && latencyUrl);
+        QVERIFY(!port->isEnabled());
+        random->setChecked(false);
+        QVERIFY(port->isEnabled());
+        for (const auto *name : {"inbound_socks_port", "test_timeout", "test_concurrent", "url_timeout"}) {
+            const auto *widget = field(name);
+            QVERIFY(widget && widget->isVisible());
+            QVERIFY(widget->width() <= 88);
+        }
+        QCOMPARE(downloadUrl->x(), latencyUrl->x());
+        QCOMPARE(downloadUrl->width(), latencyUrl->width());
+        QVERIFY(downloadUrl->width() > dialog.width() * 3 / 4);
     }
 
     void sharedShareLinkVectors() {

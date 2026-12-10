@@ -69,6 +69,7 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.lumvane.android.R
+import com.lumvane.android.sub.RefreshSourceChangedException
 import com.lumvane.android.config.model.OutboundIds
 import com.lumvane.android.config.model.RouteRule
 import com.lumvane.android.data.AppSettings
@@ -410,6 +411,7 @@ class RouteRulesViewModel(private val app: Application) : AndroidViewModel(app) 
     val updating: StateFlow<Boolean> = _updating.asStateFlow()
 
     fun updateRemote() {
+        if (_updating.value) return
         _updating.value = true
         viewModelScope.launch {
             try {
@@ -422,7 +424,12 @@ class RouteRulesViewModel(private val app: Application) : AndroidViewModel(app) 
                             else Msg(R.string.link_route_missing, listOf(missing.joinToString(", "))),
                         )
                     }
-                    .onFailure { _messages.trySend(Msg(R.string.route_update_failed, listOf(it.message ?: it.javaClass.simpleName))) }
+                    .onFailure {
+                        _messages.trySend(
+                            if (it is RefreshSourceChangedException) Msg(R.string.err_refresh_source_changed)
+                            else Msg(R.string.route_update_failed, listOf(it.message ?: it.javaClass.simpleName)),
+                        )
+                    }
             } finally {
                 _updating.value = false
             }
@@ -431,9 +438,13 @@ class RouteRulesViewModel(private val app: Application) : AndroidViewModel(app) 
 
     fun updateProfile(transform: (RouteProfileEntity) -> RouteProfileEntity) {
         val cur = _profile.value ?: return
-        val next = transform(cur)
-        _profile.value = next
-        viewModelScope.launch { repos.routes.updateProfile(next) }
+        _profile.value = transform(cur)
+        viewModelScope.launch {
+            repos.transaction {
+                val latest = repos.routes.getProfile(cur.id) ?: return@transaction
+                repos.routes.updateProfile(transform(latest))
+            }
+        }
     }
 }
 

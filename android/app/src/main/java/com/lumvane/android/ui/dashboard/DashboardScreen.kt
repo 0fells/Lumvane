@@ -80,6 +80,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
@@ -218,23 +219,29 @@ fun DashboardScreen(vm: DashboardViewModel = viewModel()) {
         CenteredContent(Modifier.padding(padding), maxWidth = 560.dp) {
           BoxWithConstraints(Modifier.fillMaxSize()) {
             val minH = maxHeight
+            val compact = maxWidth < 360.dp || maxHeight < 600.dp
+            val buttonSize = if (compact) 144.dp else 208.dp
             Column(
-                Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).heightIn(min = minH).padding(horizontal = 16.dp, vertical = 16.dp),
+                Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).heightIn(min = minH)
+                    .padding(horizontal = 16.dp, vertical = if (compact) 8.dp else 16.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.SpaceEvenly,
             ) {
-                Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.padding(vertical = 16.dp)) {
-                ConnectButton(state) {
-                    when (state) {
-                        is VpnState.Started, VpnState.Starting -> vm.disconnect()
-                        VpnState.Stopping -> Unit
-                        else -> start()
+                Column(
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    modifier = Modifier.padding(vertical = if (compact) 8.dp else 16.dp),
+                ) {
+                    ConnectButton(state, buttonSize) {
+                        when (state) {
+                            is VpnState.Started, VpnState.Starting -> vm.disconnect()
+                            VpnState.Stopping -> Unit
+                            else -> start()
+                        }
                     }
+                    Spacer(Modifier.height(if (compact) 10.dp else 20.dp))
+                    StatusText(state)
                 }
-                Spacer(Modifier.height(20.dp))
-                StatusText(state)
-                }
-                Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(if (compact) 8.dp else 12.dp)) {
                     AppCard(Modifier.fillMaxWidth().clickable(role = Role.Button, onClickLabel = stringResource(R.string.dash_change_profile)) { picker = true }) {
                         Row(
                             Modifier.fillMaxWidth().heightIn(min = 72.dp).padding(horizontal = 16.dp, vertical = 12.dp),
@@ -270,6 +277,8 @@ fun DashboardScreen(vm: DashboardViewModel = viewModel()) {
                         }
                     }
 
+                    if (compact) LatencyCard(latency, vm::testRunning)
+
                     AutoCard()
 
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -277,31 +286,10 @@ fun DashboardScreen(vm: DashboardViewModel = viewModel()) {
                         StatCard(stringResource(R.string.dash_download), formatSpeed(traffic.downSpeed), stringResource(R.string.dash_total_down), formatBytes(traffic.totalDown), Modifier.weight(1f))
                     }
 
-                    AppCard(Modifier.fillMaxWidth()) {
-                        Row(
-                            Modifier.padding(start = 16.dp, end = 8.dp, top = 8.dp, bottom = 8.dp).fillMaxWidth(),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                        ) {
-                            Column(Modifier.weight(1f)) {
-                                Text(stringResource(R.string.dash_latency), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
-                                Text(
-                                    when (val l = latency) {
-                                        LatencyUi.Idle -> stringResource(R.string.value_none)
-                                        LatencyUi.Testing -> stringResource(R.string.dash_testing)
-                                        is LatencyUi.Done -> if (l.ms >= 0) "${l.ms} ms" else stringResource(R.string.dash_test_failed)
-                                    },
-                                    style = MaterialTheme.typography.titleMedium,
-                                )
-                            }
-                            FilledTonalButton(onClick = vm::testRunning, enabled = latency != LatencyUi.Testing) {
-                                Text(stringResource(R.string.action_test))
-                            }
-                        }
+                    if (!compact) LatencyCard(latency, vm::testRunning)
                 }
             }
           }
-            }
         }
     }
 
@@ -310,6 +298,28 @@ fun DashboardScreen(vm: DashboardViewModel = viewModel()) {
     }
 }
 
+@Composable
+private fun LatencyCard(latency: LatencyUi, onTest: () -> Unit) {
+    val result = when (latency) {
+        LatencyUi.Idle -> stringResource(R.string.value_none)
+        LatencyUi.Testing -> stringResource(R.string.dash_testing)
+        is LatencyUi.Done -> if (latency.ms >= 0) stringResource(R.string.latency_ms, latency.ms) else stringResource(R.string.dash_test_failed)
+    }
+    AppCard(Modifier.fillMaxWidth()) {
+        Row(
+            Modifier.padding(start = 16.dp, end = 8.dp, top = 8.dp, bottom = 8.dp).fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Column(Modifier.weight(1f)) {
+                Text(stringResource(R.string.dash_latency), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
+                Text(result, style = MaterialTheme.typography.titleMedium)
+            }
+            FilledTonalButton(onClick = onTest, enabled = latency != LatencyUi.Testing) {
+                Text(stringResource(R.string.action_test))
+            }
+        }
+    }
+}
 
 @Composable
 private fun StatusText(state: VpnState) {
@@ -329,7 +339,7 @@ private fun StatusText(state: VpnState) {
 }
 
 @Composable
-private fun ConnectButton(state: VpnState, onClick: () -> Unit) {
+private fun ConnectButton(state: VpnState, diameter: Dp, onClick: () -> Unit) {
     val scheme = MaterialTheme.colorScheme
     val container = when (state) {
         VpnState.Started -> scheme.surfaceContainerHigh
@@ -371,13 +381,13 @@ private fun ConnectButton(state: VpnState, onClick: () -> Unit) {
     val angle = sway.value + gustAngle
     val label = stringResource(if (state is VpnState.Started || state == VpnState.Starting) R.string.action_disconnect else R.string.action_connect)
     Surface(
-        onClick = onClick, shape = CircleShape, color = container, contentColor = content,
+        onClick = onClick, enabled = state != VpnState.Stopping, shape = CircleShape, color = container, contentColor = content,
         border = if (state == VpnState.Started) BorderStroke(4.dp, scheme.primary) else null,
         shadowElevation = 6.dp,
-        modifier = Modifier.size(208.dp).semantics { contentDescription = label },
+        modifier = Modifier.size(diameter).semantics { contentDescription = label },
     ) {
         Box(contentAlignment = Alignment.Center) {
-            val turn = Modifier.size(150.dp).graphicsLayer {
+            val turn = Modifier.size(diameter * (150f / 208f)).graphicsLayer {
                 rotationZ = angle
                 transformOrigin = TransformOrigin(259f / 512f, 244f / 512f)
             }
@@ -395,7 +405,7 @@ private fun ConnectButton(state: VpnState, onClick: () -> Unit) {
                     Image(painterResource(R.drawable.ic_lumvane_vane), null, Modifier.matchParentSize())
                 }
                 VpnState.Stopped, VpnState.Stopping -> Icon(painterResource(R.drawable.ic_lumvane_logo), null, turn)
-                is VpnState.Error -> Icon(Icons.Filled.Warning, null, Modifier.size(104.dp))
+                is VpnState.Error -> Icon(Icons.Filled.Warning, null, Modifier.size(diameter / 2))
             }
         }
     }

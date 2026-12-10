@@ -780,15 +780,18 @@ namespace Subscription {
         auto content = _str.trimmed();
         auto group = Configs::dataManager->groupsRepo->GetGroup(_sub_gid);
         if (group != nullptr && group->archive) return;
+        const QString groupName = group != nullptr ? group->name : QUrl(content).host();
 
         if (asURL) {
-            auto groupName = group == nullptr ? content : group->name;
             MW_show_log(">>>>>>>> " + QObject::tr("Requesting subscription: %1").arg(groupName));
 
             auto resp = NetworkRequestHelper::HttpGet(content, Configs::dataManager->settingsRepo->sub_send_hwid);
             if (!resp.error.isEmpty()) {
-                MW_show_log("<<<<<<<< " + QObject::tr("Requesting subscription %1 error: %2").arg(groupName, resp.error + "\n" + resp.data));
-                if (MW_notify) MW_notify(QObject::tr("Subscription update failed"), QString("%1: %2").arg(groupName, resp.error));
+                const QString reason = resp.statusCode >= 400 ? QStringLiteral("HTTP %1").arg(resp.statusCode)
+                    : resp.networkError != 0 ? QObject::tr("Network error %1").arg(resp.networkError)
+                    : resp.error;
+                MW_show_log("<<<<<<<< " + QObject::tr("Requesting subscription %1 error: %2").arg(groupName, reason));
+                if (MW_notify) MW_notify(QObject::tr("Subscription update failed"), QString("%1: %2").arg(groupName, reason));
                 return;
             }
 
@@ -796,6 +799,16 @@ namespace Subscription {
             sub_user_info = NetworkRequestHelper::GetHeader(resp.header, "Subscription-UserInfo");
 
             MW_show_log("<<<<<<<< " + QObject::tr("Subscription request fininshed: %1").arg(groupName));
+        }
+
+        MW_show_log(">>>>>>>> " + QObject::tr("Processing subscription data..."));
+        rawUpdater->update(content);
+        content.clear();
+        if (asURL && rawUpdater->updated_order.isEmpty()) {
+            const QString reason = QObject::tr("The subscription contains no supported profiles.");
+            MW_show_log("<<<<<<<< " + QObject::tr("Requesting subscription %1 error: %2").arg(groupName, reason));
+            if (MW_notify) MW_notify(QObject::tr("Subscription update failed"), QString("%1: %2").arg(groupName, reason));
+            return;
         }
 
         QList<std::shared_ptr<Configs::Profile>> in;
@@ -838,9 +851,6 @@ namespace Subscription {
             }
         }
 
-        MW_show_log(">>>>>>>> " + QObject::tr("Processing subscription data..."));
-        rawUpdater->update(content);
-        content.clear();
         Configs::dataManager->profilesRepo->AddProfileBatch(rawUpdater->updated_order, rawUpdater->gid_add_to);
         MW_show_log(">>>>>>>> " + QObject::tr("Process complete, applying..."));
 

@@ -418,7 +418,8 @@ namespace API {
             return "";
         } else {
             NOT_OK
-            return "IPC error";
+            return resp.empty() ? QStringLiteral("IPC error")
+                                : QString::fromUtf8(reinterpret_cast<const char *>(resp.data()), resp.size());
         }
     }
 

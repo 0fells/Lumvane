@@ -33,6 +33,7 @@ import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.navigation.NavDestination.Companion.hierarchy
 import androidx.navigation.NavGraph.Companion.findStartDestination
 import androidx.navigation.NavType
@@ -70,7 +71,9 @@ fun LumvaneApp() {
     val destination = backStack?.destination
     fun isSelected(tab: Tab) = destination?.hierarchy?.any { it.route == tab.route } == true
     val showNav = Tab.entries.any(::isSelected)
-    val wide = LocalConfiguration.current.screenWidthDp >= 600
+    val screenWidth = LocalConfiguration.current.screenWidthDp
+    val wide = screenWidth >= 600
+    val compactLabels = screenWidth < 360
     val goTo: (Tab) -> Unit = { tab ->
         navController.navigate(tab.route) {
             popUpTo(navController.graph.findStartDestination().id) { saveState = true }
@@ -111,11 +114,13 @@ fun LumvaneApp() {
                                     label = {
                                         Text(
                                             stringResource(tab.title),
-                                            style = MaterialTheme.typography.labelSmall,
+                                            style = if (compactLabels) MaterialTheme.typography.labelSmall.copy(
+                                                fontSize = 9.sp, letterSpacing = 0.sp,
+                                            ) else MaterialTheme.typography.labelSmall,
                                             maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis,
                                         )
                                     },
-                                    modifier = Modifier.padding(horizontal = 2.dp),
+                                    modifier = Modifier.padding(horizontal = if (compactLabels) 0.dp else 2.dp),
                                 )
                             }
                         }

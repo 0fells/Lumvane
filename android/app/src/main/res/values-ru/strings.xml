@@ -7,4 +7,6 @@
     <string name="tab_log">Журнал</string>
     <string name="tab_settings">Настройки</string>
     <string name="placeholder_screen">%1$s: скоро будет</string>
+    <string name="err_refresh_source_changed">Источник изменился во время обновления. Попробуйте ещё раз.</string>
+    <string name="latency_ms">%1$d мс</string>
 </resources>

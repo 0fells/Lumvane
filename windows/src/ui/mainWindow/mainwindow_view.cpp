@@ -358,9 +358,9 @@ void MainWindow::refresh_status(const QString &traffic_update) {
     if (running != nullptr) {
         if (settings->spmode_vpn) {
             icon_status_new = Icon::VPN;
-        } else if (settings->system_dns_set && settings->spmode_system_proxy) {
+        } else if (ui->system_dns->isChecked() && settings->spmode_system_proxy) {
             icon_status_new = Icon::SYSTEM_PROXY_DNS;
-        } else if (settings->system_dns_set) {
+        } else if (ui->system_dns->isChecked()) {
             icon_status_new = Icon::DNS;
         } else if (settings->spmode_system_proxy) {
             icon_status_new = Icon::SYSTEM_PROXY;
@@ -390,8 +390,8 @@ void MainWindow::refresh_startstop_button() {
     auto mode = StartStopButton::Mode::Off;
     if (running != nullptr) {
         if (settings->spmode_vpn) mode = StartStopButton::Mode::Tun;
-        else if (settings->system_dns_set && settings->spmode_system_proxy) mode = StartStopButton::Mode::SystemProxyDns;
-        else if (settings->system_dns_set) mode = StartStopButton::Mode::Dns;
+        else if (ui->system_dns->isChecked() && settings->spmode_system_proxy) mode = StartStopButton::Mode::SystemProxyDns;
+        else if (ui->system_dns->isChecked()) mode = StartStopButton::Mode::Dns;
         else if (settings->spmode_system_proxy) mode = StartStopButton::Mode::SystemProxy;
         else mode = StartStopButton::Mode::Core;
     }

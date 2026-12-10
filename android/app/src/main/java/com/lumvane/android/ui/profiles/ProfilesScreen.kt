@@ -92,7 +92,6 @@ import com.lumvane.android.ui.components.copyToClipboard
 import com.lumvane.android.ui.components.readClipboard
 import com.lumvane.android.ui.editor.BEAN_TYPES
 import com.lumvane.android.ui.editor.beanTypeLabel
-import com.lumvane.android.ui.latencyText
 import com.lumvane.android.importer.ProfileTransfer
 import com.lumvane.android.importer.QrImages
 import kotlinx.coroutines.CancellationException
@@ -515,7 +514,7 @@ private fun ProfileRow(
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     when {
                         testing -> CircularProgressIndicator(Modifier.height(20.dp), strokeWidth = 2.dp)
-                        p.latency > 0 -> Text(latencyText(p.latency).orEmpty(), color = MaterialTheme.colorScheme.primary)
+                        p.latency > 0 -> Text(stringResource(R.string.latency_ms, p.latency), color = MaterialTheme.colorScheme.primary)
                         p.latency < 0 -> Text(stringResource(R.string.latency_failed), color = MaterialTheme.colorScheme.error)
                     }
                     IconButton(onClick = { menu = true }, modifier = Modifier.size(48.dp)) { Icon(Icons.Filled.MoreVert, stringResource(R.string.action_more)) }

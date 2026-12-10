@@ -117,7 +117,7 @@ fun AutoCard(vm: AutoViewModel = viewModel()) {
                         if (st == null || st.nowTag.isEmpty()) {
                             Text(stringResource(R.string.auto_now_none), style = MaterialTheme.typography.titleSmall)
                         } else {
-                            val delay = if (st.nowDelayMs >= 0) "${st.nowDelayMs} ms" else "-"
+                            val delay = if (st.nowDelayMs >= 0) stringResource(R.string.latency_ms, st.nowDelayMs) else "-"
                             Text(
                                 stringResource(R.string.auto_now, st.nowName, delay), style = MaterialTheme.typography.titleSmall,
                                 maxLines = 2, overflow = TextOverflow.Ellipsis,

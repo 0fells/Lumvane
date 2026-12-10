@@ -383,7 +383,6 @@ void MainWindow::parseQrImage(const QPixmap *image)
         MessageBoxInfo(software_name, tr("QR Code not found"));
     } else {
         for (const QString &text : texts) {
-            MW_show_log("QR Code Result:\n" + text);
             Subscription::groupUpdater->AsyncUpdate(text);
         }
     }

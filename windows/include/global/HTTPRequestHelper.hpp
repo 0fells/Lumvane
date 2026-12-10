@@ -8,6 +8,8 @@ namespace Configs_network {
         QString error;
         QByteArray data;
         QList<QPair<QByteArray, QByteArray>> header;
+        int statusCode = 0;
+        int networkError = 0;
     };
 
     struct DownloadProgressReport

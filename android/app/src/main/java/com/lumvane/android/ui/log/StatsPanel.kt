@@ -43,13 +43,14 @@ import com.lumvane.android.data.TrafficSeriesPoint
 import com.lumvane.android.service.formatBytes
 import com.lumvane.android.ui.AppGraph
 import com.lumvane.android.ui.components.EmptyState
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import java.util.TimeZone
 
-data class UsageRow(val name: String, val up: Long, val down: Long)
+data class UsageRow(val id: String, val name: String, val up: Long, val down: Long)
 
 enum class StatsPeriod(val seconds: Long, val bucketSecs: Long, val label: Int) {
     DAY(86_400L, 3_600L, R.string.stats_24h),
@@ -68,6 +69,7 @@ class StatsViewModel(private val app: Application) : AndroidViewModel(app) {
     private val repos = AppGraph.repos(app)
     private val _state = MutableStateFlow(StatsState())
     val state: StateFlow<StatsState> = _state.asStateFlow()
+    private var refreshJob: Job? = null
 
     init { refresh() }
 
@@ -75,8 +77,9 @@ class StatsViewModel(private val app: Application) : AndroidViewModel(app) {
     fun setByApps(v: Boolean) { _state.value = _state.value.copy(byApps = v); refresh() }
 
     fun refresh() {
-        viewModelScope.launch {
-            val s = _state.value
+        refreshJob?.cancel()
+        val s = _state.value
+        refreshJob = viewModelScope.launch {
             val to = System.currentTimeMillis() / 1000
             val from = to - s.period.seconds
             val offset = TimeZone.getDefault().getOffset(System.currentTimeMillis()) / 1000L
@@ -84,14 +87,18 @@ class StatsViewModel(private val app: Application) : AndroidViewModel(app) {
             val series: List<TrafficSeriesPoint>
             if (s.byApps) {
                 val names = repos.traffic.allAppMeta().associate { it.processName to it.processName }
-                rows = repos.traffic.appUsage(from, to).map { UsageRow(appLabel(it.processName, names), it.up, it.down) }
+                rows = repos.traffic.appUsage(from, to).map {
+                    UsageRow("app:${it.processName}", appLabel(it.processName, names), it.up, it.down)
+                }
                 series = repos.traffic.appSeries(from, to, s.period.bucketSecs, offset)
             } else {
                 val names = repos.traffic.allConfigMeta().associate { it.profileId to it.name }
-                rows = repos.traffic.configUsage(from, to).map { UsageRow(names[it.profileId] ?: "#${it.profileId}", it.up, it.down) }
+                rows = repos.traffic.configUsage(from, to).map {
+                    UsageRow("profile:${it.profileId}", names[it.profileId] ?: "#${it.profileId}", it.up, it.down)
+                }
                 series = repos.traffic.configSeries(from, to, s.period.bucketSecs, offset)
             }
-            _state.value = _state.value.copy(rows = rows.sortedByDescending { it.up + it.down }, series = series)
+            _state.value = s.copy(rows = rows.sortedByDescending { it.up + it.down }, series = series)
         }
     }
 
@@ -134,7 +141,7 @@ fun StatsPanel(vm: StatsViewModel = viewModel()) {
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
             LazyColumn(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                items(s.rows, key = { it.name }) { r -> UsageBar(r, total) }
+                items(s.rows, key = { it.id }) { r -> UsageBar(r, total) }
             }
         }
     }

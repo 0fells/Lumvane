@@ -50,8 +50,7 @@ namespace Configs_sys {
         });
         connect(this, &QProcess::errorOccurred, this, [&](ProcessError error) {
             if (error == FailedToStart) {
-                failed_to_start = true;
-                MW_show_log("start core error occurred: " + errorString() + "\n");
+                MW_show_log(QObject::tr("Core failed to start: %1").arg(errorString()));
             }
             LOG_ERROR(QString("core process error %1: %2").arg(static_cast<int>(error)).arg(errorString()));
         });
@@ -62,16 +61,7 @@ namespace Configs_sys {
                                .arg(exitCode)
                                .arg(exitStatus == CrashExit ? "crash" : "normal")
                                .arg(Configs::dataManager->settingsRepo->prepare_exit ? " (during shutdown)" : ""));
-        });
-        connect(this, &QProcess::stateChanged, this, [&](ProcessState state) {
-            if (state == NotRunning) {
-                Configs::dataManager->settingsRepo->core_running = false;
-                qDebug() << "Core stated changed to not running";
-            }
-
-            if (!Configs::dataManager->settingsRepo->prepare_exit && state == NotRunning) {
-                if (failed_to_start) return;
-                if (restarting) return;
+            if (!Configs::dataManager->settingsRepo->prepare_exit && !restarting) {
 
                 MW_show_log("[Fatal] " + QObject::tr("Core exited, cleaning up..."));
 
@@ -89,8 +79,13 @@ namespace Configs_sys {
 
                 start_profile_when_core_is_up = Configs::dataManager->settingsRepo->started_id;
                 MW_show_log("[Warn] " + QObject::tr("Restarting the core ..."));
-                setTimeout([=,this] { Restart(); }, this, 200);
+                setTimeout([this] {
+                    if (!Configs::dataManager->settingsRepo->prepare_exit && state() == NotRunning) Restart();
+                }, this, 200);
             }
+        });
+        connect(this, &QProcess::stateChanged, this, [](ProcessState state) {
+            if (state == NotRunning) Configs::dataManager->settingsRepo->core_running = false;
         });
     }
 

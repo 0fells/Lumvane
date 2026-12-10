@@ -54,23 +54,40 @@
          <property name="title">
           <string>Inbound Settings</string>
          </property>
-         <layout class="QGridLayout" name="gridLayout_9">
-          <item row="2" column="5">
+         <layout class="QGridLayout" name="gridLayout_9" columnstretch="0,0,1,0,1,0">
+          <item row="2" column="1" colspan="5">
            <widget class="QCheckBox" name="inbound_auth">
             <property name="text">
              <string>Enable Authorization</string>
             </property>
            </widget>
           </item>
-          <item row="1" column="4">
-           <widget class="QLineEdit" name="inbound_socks_port">
-            <property name="sizePolicy">
-             <sizepolicy hsizetype="Preferred" vsizetype="Fixed">
-              <horstretch>0</horstretch>
-              <verstretch>0</verstretch>
-             </sizepolicy>
-            </property>
-           </widget>
+          <item row="1" column="4" colspan="2" alignment="Qt::AlignLeft">
+           <layout class="QHBoxLayout" name="listenPortLayout">
+            <item>
+             <widget class="QLineEdit" name="inbound_socks_port">
+              <property name="maximumSize">
+               <size>
+                <width>88</width>
+                <height>16777215</height>
+               </size>
+              </property>
+              <property name="alignment">
+               <set>Qt::AlignRight</set>
+              </property>
+             </widget>
+            </item>
+            <item>
+             <widget class="QCheckBox" name="random_listen_port">
+              <property name="toolTip">
+               <string>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;Selects a random available port on every run&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</string>
+              </property>
+              <property name="text">
+               <string>Random port</string>
+              </property>
+             </widget>
+            </item>
+           </layout>
           </item>
           <item row="4" column="1">
            <widget class="QLabel" name="label_11">
@@ -86,35 +103,25 @@
             </property>
            </widget>
           </item>
-          <item row="2" column="1">
+          <item row="3" column="1">
            <widget class="QLabel" name="inbound_user_l">
             <property name="text">
              <string>Inbound Username</string>
             </property>
            </widget>
           </item>
-          <item row="0" column="1">
+          <item row="0" column="1" colspan="5">
            <widget class="QCheckBox" name="disable_mixed_inbound">
             <property name="text">
              <string>Disable Mixed Inbound</string>
             </property>
            </widget>
           </item>
-          <item row="2" column="4">
+          <item row="3" column="4" colspan="2">
            <widget class="QLineEdit" name="inbound_pass"/>
           </item>
-          <item row="2" column="2">
+          <item row="3" column="2">
            <widget class="QLineEdit" name="inbound_user"/>
-          </item>
-          <item row="1" column="5">
-           <widget class="QCheckBox" name="random_listen_port">
-            <property name="toolTip">
-             <string>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;Selects a random available port on every run&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</string>
-            </property>
-            <property name="text">
-             <string>Random port</string>
-            </property>
-           </widget>
           </item>
           <item row="1" column="3">
            <widget class="QLabel" name="inbound_socks_port_l">
@@ -135,7 +142,7 @@
             </property>
            </widget>
           </item>
-          <item row="2" column="3">
+          <item row="3" column="3">
            <widget class="QLabel" name="inbound_pass_l">
             <property name="text">
              <string>Inbound Password</string>
@@ -179,17 +186,15 @@
          <property name="title">
           <string>Testing</string>
          </property>
-         <layout class="QVBoxLayout" name="verticalLayout_8">
-          <item>
-           <layout class="QHBoxLayout" name="horizontalLayout_10">
-            <item>
+         <layout class="QGridLayout" name="testingLayout" columnstretch="0,1,0,0">
+            <item row="0" column="0">
              <widget class="QLabel" name="label_12">
               <property name="text">
                <string>Speedtest mode</string>
               </property>
              </widget>
             </item>
-            <item>
+            <item row="0" column="1">
              <widget class="QComboBox" name="speedtest_mode">
               <item>
                <property name="text">
@@ -218,102 +223,101 @@
               </item>
              </widget>
             </item>
-            <item>
+            <item row="0" column="2">
              <widget class="QLabel" name="label_19">
               <property name="toolTip">
                <string>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;timeout in milliseconds&lt;br/&gt;applies to all tests individually&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</string>
               </property>
               <property name="text">
-               <string>Timeout</string>
+               <string>Speed test timeout (ms)</string>
               </property>
              </widget>
             </item>
-            <item>
-             <widget class="QLineEdit" name="test_timeout"/>
+            <item row="0" column="3">
+             <widget class="QLineEdit" name="test_timeout">
+              <property name="maximumSize">
+               <size>
+                <width>88</width>
+                <height>16777215</height>
+               </size>
+              </property>
+              <property name="alignment">
+               <set>Qt::AlignRight</set>
+              </property>
+             </widget>
             </item>
-           </layout>
-          </item>
-          <item>
-           <layout class="QHBoxLayout" name="horizontalLayout_9">
-            <item>
+            <item row="1" column="0" colspan="4">
              <widget class="QLabel" name="label_16">
               <property name="text">
                <string>Simple Download URL</string>
               </property>
              </widget>
             </item>
-            <item>
+            <item row="2" column="0" colspan="4">
              <widget class="QLineEdit" name="simple_down_url"/>
             </item>
-           </layout>
-          </item>
-          <item>
-           <layout class="QHBoxLayout" name="horizontalLayout_6">
-            <item>
+            <item row="3" column="0" colspan="4">
              <widget class="QLabel" name="label_13">
               <property name="text">
                <string>Latency Test URL</string>
               </property>
              </widget>
             </item>
-            <item>
+            <item row="4" column="0" colspan="4">
              <widget class="QLineEdit" name="test_latency_url"/>
             </item>
-           </layout>
-          </item>
-          <item>
-           <layout class="QHBoxLayout" name="horizontalLayout_11">
-            <item>
+            <item row="5" column="0">
              <widget class="QLabel" name="label_14">
               <property name="text">
                <string>Concurrency</string>
               </property>
              </widget>
             </item>
-            <item>
-             <widget class="QLineEdit" name="test_concurrent"/>
+            <item row="5" column="1" alignment="Qt::AlignLeft">
+             <widget class="QLineEdit" name="test_concurrent">
+              <property name="maximumSize">
+               <size>
+                <width>88</width>
+                <height>16777215</height>
+               </size>
+              </property>
+              <property name="alignment">
+               <set>Qt::AlignRight</set>
+              </property>
+             </widget>
             </item>
-            <item>
+            <item row="5" column="2">
              <widget class="QLabel" name="label_22">
               <property name="toolTip">
                <string>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;Timeout for URLtest in ms&lt;br/&gt;Note that muxed connections take a much longer time for their initial request, and setting this value too low will cause the test to falsely report that the config is not working&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</string>
               </property>
               <property name="text">
-               <string>Timeout</string>
+               <string>Latency test timeout (ms)</string>
               </property>
              </widget>
             </item>
-            <item>
-             <widget class="QLineEdit" name="url_timeout"/>
+            <item row="5" column="3">
+             <widget class="QLineEdit" name="url_timeout">
+              <property name="maximumSize">
+               <size>
+                <width>88</width>
+                <height>16777215</height>
+               </size>
+              </property>
+              <property name="alignment">
+               <set>Qt::AlignRight</set>
+              </property>
+             </widget>
             </item>
-           </layout>
-          </item>
          </layout>
         </widget>
        </item>
        <item>
-        <widget class="QWidget" name="horizontalWidget_1" native="true">
-         <property name="sizePolicy">
-          <sizepolicy hsizetype="Preferred" vsizetype="Maximum">
-           <horstretch>0</horstretch>
-           <verstretch>0</verstretch>
-          </sizepolicy>
+        <spacer name="commonBottomSpacer">
+         <property name="orientation">
+          <enum>Qt::Orientation::Vertical</enum>
          </property>
-         <layout class="QHBoxLayout" name="horizontalLayout_2">
-          <property name="leftMargin">
-           <number>0</number>
-          </property>
-          <property name="topMargin">
-           <number>0</number>
-          </property>
-          <property name="rightMargin">
-           <number>0</number>
-          </property>
-          <property name="bottomMargin">
-           <number>0</number>
-          </property>
-         </layout>
-        </widget>
+        </spacer>
        </item>
       </layout>
      </widget>

@@ -156,7 +156,7 @@ It stays a preference, not a lock: if that profile stops working the selector st
     </message>
     <message>
         <source>Custom Inbound</source>
-        <translation>Польз. inbound</translation>
+        <translation>Свой вход</translation>
     </message>
     <message>
         <source>Edit</source>
@@ -384,11 +384,11 @@ It stays a preference, not a lock: if that profile stops working the selector st
     </message>
     <message>
         <source>Inbound Username</source>
-        <translation>Логин для входящих</translation>
+        <translation>Имя пользователя</translation>
     </message>
     <message>
         <source>Inbound Password</source>
-        <translation>Пароль для входящих</translation>
+        <translation>Пароль</translation>
     </message>
     <message>
         <source>Enable Authorization</source>
@@ -408,7 +408,7 @@ It stays a preference, not a lock: if that profile stops working the selector st
     </message>
     <message>
         <source>Inbound Settings</source>
-        <translation>Настройки Inbound</translation>
+        <translation>Входящие подключения</translation>
     </message>
     <message>
         <source>Testing</source>
@@ -617,6 +617,14 @@ It stays a preference, not a lock: if that profile stops working the selector st
     <message>
         <source>Speedtest mode</source>
         <translation>Режим проверки скорости</translation>
+    </message>
+    <message>
+        <source>Speed test timeout (ms)</source>
+        <translation>Тайм-аут теста скорости (мс)</translation>
+    </message>
+    <message>
+        <source>Latency test timeout (ms)</source>
+        <translation>Тайм-аут теста задержки (мс)</translation>
     </message>
     <message>
         <source>Download + Upload</source>
@@ -5103,6 +5111,18 @@ How to update?</source>
     <message>
         <source>Requesting subscription %1 error: %2</source>
         <translation>Ошибка запроса подписки %1: %2</translation>
+    </message>
+    <message>
+        <source>Network error %1</source>
+        <translation>Ошибка сети %1</translation>
+    </message>
+    <message>
+        <source>Core failed to start: %1</source>
+        <translation>Не удалось запустить ядро: %1</translation>
+    </message>
+    <message>
+        <source>The subscription contains no supported profiles.</source>
+        <translation>В подписке нет поддерживаемых профилей.</translation>
     </message>
     <message>
         <source>Subscription request fininshed: %1</source>

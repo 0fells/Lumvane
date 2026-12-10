@@ -59,6 +59,7 @@ import com.lumvane.android.ui.editor.TextF
 import com.lumvane.android.ui.formatDate
 import com.lumvane.android.ui.formatDateTime
 import com.lumvane.android.sub.SubscriptionInfo
+import com.lumvane.android.sub.RefreshSourceChangedException
 import com.lumvane.android.sub.SubscriptionScheduler
 import com.lumvane.android.sub.subscriptionWarningText
 import androidx.compose.ui.platform.LocalContext
@@ -101,7 +102,10 @@ class GroupsViewModel(private val app: Application) : AndroidViewModel(app) {
                 }
                 if (url.isNotBlank()) update(id)
             } else {
-                repos.groups.update(group.copy(name = name.ifBlank { group.name }, url = url, skipAutoUpdate = skipAuto, autoClearUnavailable = autoClear))
+                repos.transaction {
+                    val current = repos.groups.get(group.id) ?: return@transaction
+                    repos.groups.update(current.copy(name = name.ifBlank { current.name }, url = url, skipAutoUpdate = skipAuto, autoClearUnavailable = autoClear))
+                }
             }
         }
     }
@@ -114,6 +118,7 @@ class GroupsViewModel(private val app: Application) : AndroidViewModel(app) {
     }
 
     fun update(id: Long) {
+        if (id in _updating.value) return
         _updating.value = _updating.value + id
         viewModelScope.launch {
             try {
@@ -144,8 +149,11 @@ class GroupsViewModel(private val app: Application) : AndroidViewModel(app) {
 
     private fun report(e: Throwable) {
         _messages.trySend(
-            if (e is NotConnectedException) Msg(R.string.err_not_connected, listOf(e.message.orEmpty()))
-            else Msg(R.string.err_generic, listOf(e.message ?: e.javaClass.simpleName)),
+            when (e) {
+                is NotConnectedException -> Msg(R.string.err_not_connected, listOf(e.message.orEmpty()))
+                is RefreshSourceChangedException -> Msg(R.string.err_refresh_source_changed)
+                else -> Msg(R.string.err_generic, listOf(e.message ?: e.javaClass.simpleName))
+            },
         )
     }
 }

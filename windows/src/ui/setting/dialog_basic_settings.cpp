@@ -38,7 +38,6 @@ DialogBasicSettings::DialogBasicSettings(QWidget *parent)
     ui->setupUi(this);
     ADD_ASTERISK(this);
 
-    ui->inbound_socks_port_l->setText(ui->inbound_socks_port_l->text().replace("Socks", "Mixed (SOCKS+HTTP)"));
     ui->log_level->addItems(QString("trace debug info warn error fatal panic").split(" "));
     ui->xray_loglevel->addItems(Configs::Xray::XrayLogLevels);
     ui->mux_protocol->addItems({"h2mux", "smux", "yamux"});
@@ -50,6 +49,7 @@ DialogBasicSettings::DialogBasicSettings(QWidget *parent)
     CACHE.custom_inbound = Configs::dataManager->settingsRepo->custom_inbound;
     D_LOAD_INT(inbound_socks_port)
     ui->random_listen_port->setChecked(Configs::dataManager->settingsRepo->random_inbound_port);
+    ui->inbound_socks_port->setDisabled(ui->random_listen_port->isChecked());
     D_LOAD_INT(test_concurrent)
     D_LOAD_STRING(test_latency_url)
     D_LOAD_BOOL(disable_tray)
@@ -69,16 +69,11 @@ DialogBasicSettings::DialogBasicSettings(QWidget *parent)
     connect(ui->disable_tray, &QCheckBox::stateChanged, this, [=,this](const bool &) {
         CACHE.updateDisableTray = true;
     });
-    connect(ui->random_listen_port, &QCheckBox::stateChanged, this, [=,this](const bool &state)
-    {
-        if (state)
-        {
-            ui->inbound_socks_port->setDisabled(true);
-        } else
-        {
-            ui->inbound_socks_port->setDisabled(false);
-        }
-    });
+    connect(ui->random_listen_port, &QCheckBox::toggled, ui->inbound_socks_port, &QWidget::setDisabled);
+    QWidget::setTabOrder({ui->disable_mixed_inbound, ui->inbound_address, ui->inbound_socks_port,
+                         ui->random_listen_port, ui->inbound_auth, ui->inbound_user, ui->inbound_pass,
+                         ui->custom_inbound_edit, ui->proxy_scheme, ui->speedtest_mode, ui->test_timeout,
+                         ui->simple_down_url, ui->test_latency_url, ui->test_concurrent, ui->url_timeout});
 
 #ifndef Q_OS_WIN
     ui->proxy_scheme_l->hide();
@@ -265,6 +260,7 @@ DialogBasicSettings::DialogBasicSettings(QWidget *parent)
     ui->utlsFingerprint->setCurrentIndex(qMax(0, ui->utlsFingerprint->findData(Configs::dataManager->settingsRepo->utlsFingerprint)));
 
     QSize want = sizeHint();
+    want.setWidth(qMin(want.width(), 900));
     if (const QScreen *scr = parent ? parent->screen() : screen()) {
         const QRect avail = scr->availableGeometry();
         want = want.boundedTo(QSize(avail.width() - 24, avail.height() - 72));

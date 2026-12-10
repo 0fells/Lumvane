@@ -80,7 +80,6 @@ void MainWindow::importFromFiles(const QStringList &paths)
                 continue;
             }
             for (const QString &text : texts) {
-                MW_show_log("QR Code Result:\n" + text);
                 payloads << text.trimmed();
             }
             continue;
@@ -284,6 +283,9 @@ void MainWindow::dialog_message_impl(MwMessage cmd, const QStringList &args) {
                 group->calculated_column_width[ProfilesTableModel::ColType] = 0;
             refresh_proxy_list({}, true);
         }
+        if (changed(MwArg::Route) && !settings->enable_dns_server && settings->system_dns_set && set_system_dns(false)) {
+            ui->system_dns->setChecked(false);
+        }
         auto suggestRestartProxy = settings->Save();
         Lumvane::PeriodicRunner::instance()->CheckNow();
         if (changed(MwArg::Route)) {
@@ -346,7 +348,7 @@ void MainWindow::dialog_message_impl(MwMessage cmd, const QStringList &args) {
     case MwMessage::CoreCrashed:
         profile_stop();
         break;
-    case MwMessage::CoreStarted:
+    case MwMessage::CoreStarted: {
         Configs::IsAdmin(true);
         if (settings->remember_enable && settings->remember_system_proxy) {
             set_spmode_system_proxy(true, false);
@@ -355,17 +357,14 @@ void MainWindow::dialog_message_impl(MwMessage cmd, const QStringList &args) {
             set_spmode_vpn(true, settings->flag_restart_tun_on);
             settings->flag_restart_tun_on = false;
         }
-        if (settings->flag_dns_set) {
-            set_system_dns(true);
-        }
         if (auto id = args.value(0).toInt(); id >= 0) {
             profile_start(id);
         }
-        if (settings->system_dns_set) {
-            set_system_dns(true);
-            ui->system_dns->setChecked(true);
-        }
+        const bool restoreDns = settings->flag_dns_set || settings->system_dns_set;
+        settings->flag_dns_set = false;
+        ui->system_dns->setChecked(restoreDns && set_system_dns(true));
         refresh_status();
         break;
+    }
     }
 }

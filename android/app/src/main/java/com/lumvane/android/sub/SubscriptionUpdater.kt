@@ -105,6 +105,8 @@ internal inline fun <T> catching(block: () -> T): Result<T> = try {
     Result.failure(e)
 }
 
+internal class RefreshSourceChangedException : IllegalStateException("Refresh source changed")
+
 data class UpdateResult(
     val added: List<String>,
     val updated: List<String>,
@@ -132,7 +134,9 @@ class SubscriptionUpdater(
     private val parseOptions: (AppSettings) -> ParseOptions = { ParseOptions(it.xrayVlessPreference) },
     private val now: () -> Long = { System.currentTimeMillis() / 1000 },
 ) {
-    private val lock = Mutex()
+    private companion object {
+        val lock = Mutex()
+    }
 
     suspend fun updateGroup(
         groupId: Long,
@@ -148,32 +152,36 @@ class SubscriptionUpdater(
             val parsed = ContentParser.parse(fetched.body, parseOptions(settings))
             if (parsed.isEmpty) throw SubscriptionException("no profiles found in the subscription")
 
-            val old = repos.profiles.getByGroup(groupId)
-            val plan = SubscriptionDiff.compute(old, parsed.profiles, protectedProfileIds, settings.subClear)
-            val byId = old.associateBy { it.id }
-
-            plan.update.forEach { (id, p) -> repos.profiles.updateBean(id, p.name, p.bean) }
-            repos.profiles.deleteAll(plan.delete)
-            val newIds = repos.profiles.addAll(groupId, plan.add.map { it.name to it.bean })
-            val finalIds = plan.order.map { slot ->
-                when (slot) {
-                    is Slot.Existing -> slot.profileId
-                    is Slot.New -> newIds[slot.index]
+            repos.transaction {
+                val current = repos.groups.get(groupId)
+                if (current == null || current.archive || current.url.trim() != group.url.trim()) {
+                    throw RefreshSourceChangedException()
                 }
-            }
-            repos.profiles.reorder(finalIds)
+                val old = repos.profiles.getByGroup(groupId)
+                val plan = SubscriptionDiff.compute(old, parsed.profiles, protectedProfileIds, settings.subClear)
+                val byId = old.associateBy { it.id }
 
-            repos.groups.get(groupId)?.let {
-                repos.groups.update(it.copy(info = fetched.userInfo, subLastUpdate = now()))
+                plan.update.forEach { (id, p) -> repos.profiles.updateBean(id, p.name, p.bean) }
+                repos.profiles.deleteAll(plan.delete)
+                val newIds = repos.profiles.addAll(groupId, plan.add.map { it.name to it.bean })
+                val finalIds = plan.order.map { slot ->
+                    when (slot) {
+                        is Slot.Existing -> slot.profileId
+                        is Slot.New -> newIds[slot.index]
+                    }
+                }
+                repos.profiles.reorder(finalIds)
+                repos.groups.update(current.copy(info = fetched.userInfo, subLastUpdate = now()))
+
+                UpdateResult(
+                    added = plan.add.map { it.name },
+                    updated = plan.update.map { byId[it.first]?.name ?: it.second.name },
+                    removed = plan.delete.map { byId[it]?.name.orEmpty() },
+                    kept = plan.kept.map { byId[it]?.name.orEmpty() },
+                    info = fetched.userInfo,
+                    updateIntervalHours = fetched.updateIntervalHours,
+                )
             }
-            UpdateResult(
-                added = plan.add.map { it.name },
-                updated = plan.update.map { byId[it.first]?.name ?: it.second.name },
-                removed = plan.delete.map { byId[it]?.name.orEmpty() },
-                kept = plan.kept.map { byId[it]?.name.orEmpty() },
-                info = fetched.userInfo,
-                updateIntervalHours = fetched.updateIntervalHours,
-            )
         }
     }
 

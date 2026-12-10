@@ -39,21 +39,16 @@ void MainWindow::setup_rpc(QLocalSocket *socket) {
 }
 
 bool MainWindow::set_system_dns(bool set, bool save_set) {
-    if (!Configs::dataManager->settingsRepo->enable_dns_server) {
+    if (set && !Configs::dataManager->settingsRepo->enable_dns_server) {
         MW_show_log(tr("You need to enable hijack DNS server first"));
         if (MW_notify) MW_notify(tr("System DNS"), tr("Enable the DNS server first: Routing Settings → Hijack → Enable."));
         return false;
     }
-    if (!get_elevated_permissions(ExitReason::RestartWithDns)) {
+    if (set && !get_elevated_permissions(ExitReason::RestartWithDns)) {
         return false;
     }
     bool rpcOK;
-    QString res;
-    if (set) {
-        res = defaultClient->SetSystemDNS(&rpcOK, false);
-    } else {
-        res = defaultClient->SetSystemDNS(&rpcOK, true);
-    }
+    const QString res = defaultClient->SetSystemDNS(&rpcOK, !set);
     if (!rpcOK) {
         MW_show_log(tr("Failed to set system dns: ") + res);
         if (MW_notify) MW_notify(tr("System DNS"), tr("Failed to set system DNS: %1").arg(res));

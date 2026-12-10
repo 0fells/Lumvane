@@ -28,7 +28,6 @@ namespace Configs_sys {
         QString m_socketName;
         bool m_debugMode = false;
         bool show_stderr = false;
-        bool failed_to_start = false;
         bool restarting = false;
 
         QElapsedTimer coreRestartTimer;

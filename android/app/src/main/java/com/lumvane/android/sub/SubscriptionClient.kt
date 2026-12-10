@@ -1,5 +1,7 @@
 package com.lumvane.android.sub
 
+import com.lumvane.android.BuildConfig
+
 import com.lumvane.android.data.AppSettings
 import com.lumvane.android.importer.UrlParts
 import kotlinx.coroutines.Dispatchers
@@ -138,7 +140,7 @@ class SubscriptionClient(
 
     companion object {
         const val MAX_BYTES = 64L * 1024 * 1024
-        const val DEFAULT_VERSION = "1.0.2"
+        const val DEFAULT_VERSION = BuildConfig.VERSION_NAME
 
         fun defaultClient(): OkHttpClient = OkHttpClient.Builder()
             .connectTimeout(15, TimeUnit.SECONDS)
